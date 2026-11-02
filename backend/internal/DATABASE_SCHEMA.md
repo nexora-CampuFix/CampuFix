@@ -1,9 +1,14 @@
 # CampuFix — Database Schema Design
 
-This document describes the intended logical schema.
+This document describes the logical schema and its physical Prisma implementation (finalized in P02).
 
-Exact Prisma field types, indexes, relation names, and migration details
-are finalized during P02 and later phases.
+## Implementation Summary (P02)
+
+The physical database schema is managed via Prisma ORM (`backend/prisma/schema.prisma`) targeting Supabase PostgreSQL.
+- Primary keys use UUID strings (`@default(uuid())`).
+- PostgreSQL tables use snake_case naming (`@@map`), while TypeScript models use camelCase.
+- Initial reproducible migration: `backend/prisma/migrations/20261102000000_init/migration.sql`.
+- Enums: `UserRole`, `AccountStatus`, `RequestStatus`, `RequestPriority`.
 
 ## 1. UserProfile
 
