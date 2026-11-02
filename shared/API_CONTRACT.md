@@ -63,6 +63,34 @@ Public health check endpoint to verify backend status.
 }
 ```
 
+### GET /api/v1/health/db
+
+Database connectivity check endpoint.
+
+**Success Response (200 OK):**
+```json
+{
+  "status": "ok",
+  "success": true,
+  "message": "Database connection successful",
+  "data": {
+    "database": "connected"
+  }
+}
+```
+
+**Degraded Response (503 Service Unavailable):**
+```json
+{
+  "status": "degraded",
+  "success": false,
+  "message": "DATABASE_URL is not configured",
+  "data": {
+    "database": "disconnected"
+  }
+}
+```
+
 ## Authentication
 
 Supabase Auth handles registration and login.
