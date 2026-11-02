@@ -1,0 +1,183 @@
+# CampuFix — Database Schema Design
+
+This document describes the intended logical schema.
+
+Exact Prisma field types, indexes, relation names, and migration details
+are finalized during P02 and later phases.
+
+## 1. UserProfile
+
+Application profile linked to Supabase Auth.
+
+Fields:
+- id
+- auth_user_id
+- email
+- display_name
+- role
+- account_status
+- created_at
+- updated_at
+
+Roles:
+- STUDENT_STAFF
+- ADMIN
+- TECHNICIAN
+
+Account status should support active and suspended accounts.
+
+The role must be controlled by trusted backend operations.
+
+## 2. Campus
+
+Fields:
+- id
+- name
+- code
+- is_active
+- created_at
+- updated_at
+
+Initial records:
+- Engineering Faculty Campus
+- Main Campus
+
+## 3. Block
+
+Fields:
+- id
+- campus_id
+- name
+- is_active
+
+A campus may contain multiple blocks.
+
+## 4. Floor
+
+Fields:
+- id
+- block_id
+- name
+- is_active
+
+A block may contain multiple floors.
+
+## 5. Room
+
+Fields:
+- id
+- floor_id
+- name
+- is_active
+
+A floor may contain multiple rooms.
+
+Room is optional for maintenance requests.
+
+## 6. MaintenanceCategory
+
+Fields:
+- id
+- name
+- description
+- is_active
+- created_at
+- updated_at
+
+Administrators manage categories.
+
+## 7. MaintenanceRequest
+
+Fields:
+- id
+- title
+- description
+- category_id
+- campus_id
+- block_id (nullable)
+- floor_id (nullable)
+- room_id (nullable)
+- additional_location_details (nullable)
+- requester_id
+- assigned_technician_id (nullable)
+- status
+- priority (nullable until set)
+- resolution_notes (nullable)
+- created_at
+- updated_at
+- resolved_at (nullable)
+- closed_at (nullable)
+
+Requester relationship must be retained for accountability.
+
+## 8. RequestStatusHistory
+
+Fields:
+- id
+- request_id
+- actor_user_id
+- previous_status (nullable for initial status)
+- new_status
+- note (optional)
+- created_at
+
+Records every status transition.
+
+## 9. AssignmentHistory
+
+Fields:
+- id
+- request_id
+- actor_user_id
+- previous_technician_id (nullable)
+- new_technician_id
+- created_at
+
+Records assignment and reassignment.
+
+## 10. AuditLog
+
+Use for important administrative and security-sensitive actions.
+
+Suggested fields:
+- id
+- actor_user_id (nullable for system actions)
+- action
+- target_type
+- target_id
+- metadata (structured JSON, excluding secrets)
+- created_at
+
+Do not store passwords, access tokens, or secrets in audit metadata.
+
+## 11. Relationships
+
+- UserProfile has many submitted MaintenanceRequests.
+- UserProfile may be assigned many MaintenanceRequests as technician.
+- Campus has many Blocks.
+- Block has many Floors.
+- Floor has many Rooms.
+- MaintenanceCategory has many MaintenanceRequests.
+- MaintenanceRequest has many RequestStatusHistory entries.
+- MaintenanceRequest has many AssignmentHistory entries.
+
+## 12. Important Constraints
+
+- Email must be unique.
+- Supabase Auth user reference must be unique.
+- Public registration cannot create privileged roles.
+- A request must have a valid campus.
+- Optional location records must belong to the selected campus hierarchy.
+- Only a technician can be assigned as a technician.
+- A request has at most one current assigned technician.
+- Status transitions must be validated by backend logic.
+- History records must be preserved.
+- Do not delete historical records when suspending users.
+
+## 13. Privacy
+
+Technician query results must not include requester identity fields.
+
+Use explicit select clauses and role-specific DTO mapping.
+
+Do not serialize raw Prisma models.

@@ -1,0 +1,18 @@
+import { Router, Request, Response } from "express";
+
+export const healthRouter = Router();
+
+healthRouter.get("/", (_req: Request, res: Response) => {
+  res.status(200).json({
+    status: "ok",
+    success: true,
+    message: "CampuFix Backend is running!",
+    timestamp: new Date().toISOString(),
+    service: "campufix-api",
+    data: {
+      status: "ok",
+      uptime: process.uptime()
+    }
+  });
+});
+
