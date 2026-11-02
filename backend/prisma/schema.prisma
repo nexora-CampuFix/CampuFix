@@ -1,0 +1,210 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  STUDENT_STAFF
+  ADMIN
+  TECHNICIAN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum RequestStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  REJECTED
+  CANCELLED
+}
+
+enum RequestPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model UserProfile {
+  id            String        @id @default(uuid())
+  authUserId    String        @unique @map("auth_user_id")
+  email         String        @unique
+  displayName   String        @map("display_name")
+  role          UserRole      @default(STUDENT_STAFF)
+  accountStatus AccountStatus @default(ACTIVE) @map("account_status")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  submittedRequests MaintenanceRequest[]   @relation("RequestRequester")
+  assignedRequests  MaintenanceRequest[]   @relation("RequestAssignedTechnician")
+  statusHistories   RequestStatusHistory[]
+  assignmentActions AssignmentHistory[]    @relation("AssignmentActor")
+  assignedAsNew     AssignmentHistory[]    @relation("NewTechnician")
+  assignedAsPrev    AssignmentHistory[]    @relation("PreviousTechnician")
+  auditLogs         AuditLog[]
+
+  @@map("user_profiles")
+}
+
+model Campus {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  code      String   @unique
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  blocks   Block[]
+  requests MaintenanceRequest[]
+
+  @@map("campuses")
+}
+
+model Block {
+  id        String   @id @default(uuid())
+  campusId  String   @map("campus_id")
+  campus    Campus   @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  floors   Floor[]
+  requests MaintenanceRequest[]
+
+  @@unique([campusId, name])
+  @@map("blocks")
+}
+
+model Floor {
+  id        String   @id @default(uuid())
+  blockId   String   @map("block_id")
+  block     Block    @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  rooms    Room[]
+  requests MaintenanceRequest[]
+
+  @@unique([blockId, name])
+  @@map("floors")
+}
+
+model Room {
+  id        String   @id @default(uuid())
+  floorId   String   @map("floor_id")
+  floor     Floor    @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  requests MaintenanceRequest[]
+
+  @@unique([floorId, name])
+  @@map("rooms")
+}
+
+model MaintenanceCategory {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  requests MaintenanceRequest[]
+
+  @@map("maintenance_categories")
+}
+
+model MaintenanceRequest {
+  id                        String              @id @default(uuid())
+  title                     String
+  description               String
+  categoryId                String              @map("category_id")
+  category                  MaintenanceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  campusId                  String              @map("campus_id")
+  campus                    Campus              @relation(fields: [campusId], references: [id], onDelete: Restrict)
+  blockId                   String?             @map("block_id")
+  block                     Block?              @relation(fields: [blockId], references: [id], onDelete: SetNull)
+  floorId                   String?             @map("floor_id")
+  floor                     Floor?              @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  roomId                    String?             @map("room_id")
+  room                      Room?               @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  additionalLocationDetails String?             @map("additional_location_details")
+  requesterId               String              @map("requester_id")
+  requester                 UserProfile         @relation("RequestRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignedTechnicianId      String?             @map("assigned_technician_id")
+  assignedTechnician        UserProfile?        @relation("RequestAssignedTechnician", fields: [assignedTechnicianId], references: [id], onDelete: SetNull)
+  status                    RequestStatus       @default(SUBMITTED)
+  priority                  RequestPriority?
+  resolutionNotes           String?             @map("resolution_notes")
+  createdAt                 DateTime            @default(now()) @map("created_at")
+  updatedAt                 DateTime            @updatedAt @map("updated_at")
+  resolvedAt                DateTime?           @map("resolved_at")
+  closedAt                  DateTime?           @map("closed_at")
+
+  statusHistories     RequestStatusHistory[]
+  assignmentHistories AssignmentHistory[]
+
+  @@map("maintenance_requests")
+}
+
+model RequestStatusHistory {
+  id             String             @id @default(uuid())
+  requestId      String             @map("request_id")
+  request        MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actorUserId    String?            @map("actor_user_id")
+  actor          UserProfile?       @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  previousStatus RequestStatus?     @map("previous_status")
+  newStatus      RequestStatus      @map("new_status")
+  note           String?
+  createdAt      DateTime           @default(now()) @map("created_at")
+
+  @@map("request_status_histories")
+}
+
+model AssignmentHistory {
+  id                   String             @id @default(uuid())
+  requestId            String             @map("request_id")
+  request              MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actorUserId          String?            @map("actor_user_id")
+  actor                UserProfile?       @relation("AssignmentActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  previousTechnicianId String?            @map("previous_technician_id")
+  previousTechnician   UserProfile?       @relation("PreviousTechnician", fields: [previousTechnicianId], references: [id], onDelete: SetNull)
+  newTechnicianId      String?            @map("new_technician_id")
+  newTechnician        UserProfile?       @relation("NewTechnician", fields: [newTechnicianId], references: [id], onDelete: SetNull)
+  createdAt            DateTime           @default(now()) @map("created_at")
+
+  @@map("assignment_histories")
+}
+
+model AuditLog {
+  id          String       @id @default(uuid())
+  actorUserId String?      @map("actor_user_id")
+  actor       UserProfile? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  action      String
+  targetType  String       @map("target_type")
+  targetId    String?      @map("target_id")
+  metadata    Json?
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}
+
