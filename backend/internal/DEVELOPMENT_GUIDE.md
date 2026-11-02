@@ -54,14 +54,21 @@ Expected development processes:
 
 ## 4. Database Workflow
 
-Prisma owns schema migrations.
+Prisma owns schema migrations and database seeding.
+
+Database scripts available in `backend/package.json`:
+- `npm run prisma:generate` — generates the Prisma client after schema modifications.
+- `npm run prisma:deploy` — applies pending migrations to staging/production databases.
+- `npm run prisma:migrate` — creates and applies new migrations in development.
+- `npm run prisma:seed` — seeds initial reference data (campuses, locations, categories).
+- `npx prisma studio` — launches a visual database browser on `http://localhost:5555`.
 
 When changing the database:
-1. Update Prisma schema.
-​2. Create a migration.
+1. Update Prisma schema (`backend/prisma/schema.prisma`).
+2. Create a migration using `npm run prisma:migrate`.
 3. Apply it to the development database.
 4. Verify the resulting schema.
-5. Run relevant tests.
+5. Run relevant tests (`npm test`).
 
 Never manually modify production data to bypass migrations.
 

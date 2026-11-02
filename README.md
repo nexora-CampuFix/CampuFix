@@ -18,7 +18,7 @@ CampuFix/
 ## Technologies
 
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7
-- **Backend**: Node.js, Express, TypeScript, Zod, Vitest, Supertest
+- **Backend**: Node.js, Express, TypeScript, Prisma ORM, Zod, Vitest, Supertest
 - **Database & Services**: Supabase (PostgreSQL, Supabase Auth)
 - **Version Control**: Git & GitHub
 
@@ -66,7 +66,20 @@ npm install
 
 *Never commit or upload `.env` files.*
 
-### 4. Running the Project
+### 4. Database Setup (Prisma & Supabase)
+
+Once `backend/.env` is configured with your Supabase `DATABASE_URL` and `DIRECT_URL`:
+
+```bash
+cd backend
+# Deploy initial migrations
+npm run prisma:deploy
+
+# Seed initial campuses and categories
+npm run prisma:seed
+```
+
+### 5. Running the Project
 
 Start the backend:
 ```bash
@@ -82,7 +95,7 @@ npm run dev
 
 The frontend will run at `http://localhost:5173` and communicate with the backend at `http://localhost:5000`.
 
-### 5. Running Tests and Checks
+### 6. Running Tests and Checks
 
 **Backend:**
 - Tests: `npm run test` (Vitest + Supertest)
@@ -97,6 +110,7 @@ The frontend will run at `http://localhost:5173` and communicate with the backen
 ## Project Status
 
 - **Phase 1 (P01 — Project Foundation)**: Complete. Express backend initialized with health check, centralized error handling, request logging, Zod, Vitest/Supertest. React frontend initialized with Tailwind CSS, React Router, API client, and system status page.
+- **Phase 2 (P02 — Supabase and Database)**: Complete. Supabase PostgreSQL connection established with Prisma ORM (v6.19.2), all 10 domain models defined, reproducible migrations deployed, initial campuses and categories seeded, safe database health check endpoint (`/api/v1/health/db`), and 100% automated test coverage.
 
 ---
 
