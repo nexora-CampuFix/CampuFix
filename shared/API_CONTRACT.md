@@ -20,23 +20,48 @@ All endpoint permissions must be enforced by the backend.
 
 ## Standard Success Response
 
+```json
 {
   "data": {},
   "meta": {}
 }
+```
 
 The meta property may be omitted when unnecessary.
 
 ## Standard Error Response
 
+```json
 {
   "error": {
     "code": "ERROR_CODE",
     "message": "Human-readable error message"
   }
 }
+```
 
 Do not expose stack traces, database errors, tokens, or secrets.
+
+## System & Health Endpoints (Implemented)
+
+### GET /api/health or GET /api/v1/health
+
+Public health check endpoint to verify backend status.
+
+**Success Response (200 OK):**
+```json
+{
+  "status": "ok",
+  "success": true,
+  "message": "CampuFix Backend is running!",
+  "timestamp": "2026-11-02T19:40:00.000Z",
+  "service": "campufix-api",
+  "data": {
+    "status": "ok",
+    "uptime": 12.34
+  }
+}
+```
 
 ## Authentication
 
@@ -125,6 +150,7 @@ Responses must be filtered according to role and privacy rules.
 
 ## Request Creation Example
 
+```json
 {
   "title": "Broken classroom light",
   "description": "The ceiling light is not working.",
@@ -135,6 +161,7 @@ Responses must be filtered according to role and privacy rules.
   "roomId": null,
   "additionalLocationDetails": "Near the main corridor"
 }
+```
 
 The requester ID is derived from the authenticated user.
 
@@ -166,10 +193,7 @@ identity information in technician DTOs.
 
 ## Implementation Note
 
-This is the planned API contract.
-
-During implementation, update it to match the actual implemented API.
-
-Clearly distinguish planned endpoints from implemented endpoints.
-
-Do not change the product requirements to match an accidental implementation.
+This is the API contract for CampuFix.
+Clearly distinguish planned endpoints from implemented endpoints:
+- Implemented: `GET /api/health`, `GET /api/v1/health`
+- Planned: All business endpoints slated for P02-P08.

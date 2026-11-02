@@ -6,8 +6,10 @@ info:
   description: Planned REST API contract for the CampuFix MVP.
 
 servers:
-  - url: http://localhost:3001/api/v1
-    description: Local development server
+  - url: http://localhost:5000/api/v1
+    description: Local development server (v1)
+  - url: http://localhost:5000/api
+    description: Local development server root
 
 security:
   - BearerAuth: []
@@ -97,6 +99,34 @@ components:
           additionalProperties: true
 
 paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      security: []
+      responses:
+        "200":
+          description: Service health information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: CampuFix Backend is running!
+                  timestamp:
+                    type: string
+                    format: date-time
+                  service:
+                    type: string
+                    example: campufix-api
+
   /auth/me:
     get:
       summary: Get authenticated CampuFix profile

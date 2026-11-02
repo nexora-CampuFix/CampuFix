@@ -8,28 +8,27 @@ CampuFix is a university campus maintenance management system designed to organi
 
 ```text
 CampuFix/
-├── frontend/       # React + TypeScript + Vite
-├── backend/        # Node.js + Express + TypeScript
+├── frontend/       # React + TypeScript + Vite + Tailwind CSS + React Router
+├── backend/        # Node.js + Express + TypeScript + Zod + Vitest
+├── shared/         # API contracts, OpenAPI specs, documentation
 ├── .gitignore
 └── README.md
 ```
 
 ## Technologies
 
-- Frontend: React, TypeScript, Vite
-- Backend: Node.js, Express, TypeScript
-- Database & Backend Services: Supabase
-- Version Control: Git & GitHub
-- Code Editor: Visual Studio Code
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7
+- **Backend**: Node.js, Express, TypeScript, Zod, Vitest, Supertest
+- **Database & Services**: Supabase (PostgreSQL, Supabase Auth)
+- **Version Control**: Git & GitHub
 
 ## Requirements
 
 Install the following before starting:
 
-- Node.js (LTS recommended)
+- Node.js (v20+ LTS recommended)
 - npm
 - Git
-- Visual Studio Code
 
 ## Getting Started
 
@@ -40,68 +39,64 @@ git clone https://github.com/ravenc3/CampuFix.git
 cd CampuFix
 ```
 
-### 2. Install Frontend Dependencies
+### 2. Install Dependencies
 
+Install frontend dependencies:
 ```bash
 cd frontend
 npm install
 ```
 
-### 3. Install Backend Dependencies
-
-Open another terminal:
-
+Install backend dependencies:
 ```bash
-cd backend
+cd ../backend
 npm install
 ```
 
-### 4. Environment Configuration
+### 3. Environment Configuration
 
-The backend requires environment variables.
+- **Backend**: Copy `backend/.env.example` to `backend/.env` and adjust if needed:
+  ```bash
+  cp backend/.env.example backend/.env
+  ```
+- **Frontend**: Copy `frontend/.env.example` to `frontend/.env` if customizing the API base URL:
+  ```bash
+  cp frontend/.env.example frontend/.env
+  ```
 
-Create a `.env` file inside the `backend` directory.
+*Never commit or upload `.env` files.*
 
-The required variables will be provided by the project administrator.
-
-**Never commit or upload your `.env` file to GitHub.**
-
-### 5. Run the Project
+### 4. Running the Project
 
 Start the backend:
-
 ```bash
 cd backend
 npm run dev
 ```
 
 Start the frontend in another terminal:
-
 ```bash
 cd frontend
 npm run dev
 ```
 
-## Team Workflow
+The frontend will run at `http://localhost:5173` and communicate with the backend at `http://localhost:5000`.
 
-- Pull the latest changes before starting work.
-- Work on your assigned tasks.
-- Commit changes with clear messages.
-- Push your changes to GitHub.
-- Coordinate with the team before modifying shared components or configurations.
+### 5. Running Tests and Checks
 
-## Project Team
+**Backend:**
+- Tests: `npm run test` (Vitest + Supertest)
+- Typecheck: `npm run typecheck`
+- Build: `npm run build`
 
-| Member | Responsibility |
-|---|---|
-| Mustafa | Product Owner |
-| Mesa | Frontend Developer |
-| Temim | Backend Developer |
-| Melek | Tester |
+**Frontend:**
+- Typecheck: `npm run typecheck`
+- Lint: `npm run lint`
+- Build: `npm run build`
 
 ## Project Status
 
-Initial development environment established.
+- **Phase 1 (P01 — Project Foundation)**: Complete. Express backend initialized with health check, centralized error handling, request logging, Zod, Vitest/Supertest. React frontend initialized with Tailwind CSS, React Router, API client, and system status page.
 
 ---
 
