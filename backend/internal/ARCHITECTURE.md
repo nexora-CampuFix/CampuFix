@@ -1,0 +1,165 @@
+# CampuFix — Technical Architecture
+
+## 1. Architecture Style
+
+Modular monolith.
+
+The application contains:
+- React frontend.
+- Express backend.
+- PostgreSQL database.
+- Supabase Auth.
+
+Do not introduce microservices for the MVP.
+
+## 2. Technology Stack
+
+Frontend:
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- React Router
+- Supabase JS client
+- Fetch API
+
+Backend:
+- Node.js
+- Express
+- TypeScript
+- Prisma
+- Zod
+
+Infrastructure:
+- Supabase Auth
+- Supabase PostgreSQL
+
+Testing:
+- Vitest
+- Supertest
+- Manual browser testing
+
+## 3. Request Flow
+
+1. User authenticates through Supabase Auth.
+​2. Supabase returns an access token.
+3. Frontend sends the token as:
+   Authorization: Bearer <token>
+4. Express verifies the JWT using supported Supabase tooling.
+5. Express retrieves the trusted application profile and role.
+6. Express validates the request.
+7. Express enforces ownership, role, assignment, and workflow rules.
+8. Prisma accesses PostgreSQL.
+9. Express returns a role-appropriate DTO.
+10. React displays the response.
+
+## 4. Suggested Backend Modules
+
+- auth
+- users
+- campuses
+- locations
+- categories
+- maintenance-requests
+- assignments
+- workflow
+- audit
+
+Each module should separate:
+- Routes
+- Controllers
+- Services
+- Validation schemas
+- DTOs
+- Tests
+
+Avoid unnecessary abstractions.
+
+## 5. Frontend Structure
+
+Suggested organization:
+
+client/src/
+- app/
+- components/
+- features/
+  - auth/
+  - requests/
+  - admin/
+  - technician/
+  - reference-data/
+- hooks/
+- lib/
+- routes/
+- types/
+
+Keep API communication in a centralized API layer.
+
+## 6. Authentication and Authorization
+
+Supabase Auth authenticates users.
+
+CampuFix application profiles determine roles.
+
+Do not trust user-editable metadata for privileged roles.
+
+Public registration creates STUDENT_STAFF only.
+
+The backend is the authority for permissions.
+
+## 7. Database Access
+
+Prisma is the schema and migration owner.
+
+Do not introduce a competing schema migration system.
+
+Use environment variables for database credentials.
+
+Use the appropriate Supabase connection mode for the deployment environment.
+
+Verify current Supabase and Prisma connection requirements before configuring
+direct connections or poolers.
+
+## 8. API Security
+
+- Validate all inputs.
+- Authenticate protected routes.
+- Authorize every protected operation.
+- Enforce ownership in backend queries.
+- Enforce technician assignment.
+- Use role-specific DTOs.
+- Never return raw Prisma entities.
+- Avoid leaking private fields in errors or logs.
+- Use pagination for potentially large lists.
+- Apply sensible request rate limits.
+
+## 9. Reporter Privacy
+
+Admin responses may contain reporter identity.
+
+Student/staff responses contain only their own request data.
+
+Technician responses must omit reporter identity fields entirely.
+
+Do not fetch a raw request object and rely on frontend hiding.
+
+## 10. Testing Architecture
+
+Use:
+- Unit tests for services and business rules.
+- Integration tests for Express endpoints.
+- Database integration tests for persistence.
+- Authorization tests for each role.
+- Manual browser tests.
+- End-to-end workflow tests.
+
+## 11. Secrets
+
+Never expose:
+- Supabase service-role key.
+- Database password.
+- SMTP credentials.
+- JWT signing secrets.
+- Private API keys.
+
+Only public Supabase configuration intended for browser use may be exposed.
