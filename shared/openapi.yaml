@@ -127,6 +127,65 @@ paths:
                     type: string
                     example: campufix-api
 
+  /auth/register:
+    post:
+      summary: Public registration for Student/Staff account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                displayName:
+                  type: string
+      responses:
+        "201":
+          description: Registered STUDENT_STAFF profile and session
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden role selection
+        "409":
+          description: Email already exists
+
+  /auth/login:
+    post:
+      summary: Sign in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Authenticated profile and session tokens
+        "401":
+          description: Invalid credentials
+        "403":
+          description: Account suspended
+
   /auth/me:
     get:
       summary: Get authenticated CampuFix profile
@@ -135,6 +194,8 @@ paths:
           description: Authenticated profile
         "401":
           description: Unauthorized
+        "403":
+          description: Account suspended
 
   /users/me:
     get:

@@ -1,7 +1,10 @@
 import React from "react";
 import { Link, Outlet } from "react-router-dom";
+import { useAuth } from "../features/auth/AuthContext";
 
 export const Layout: React.FC = () => {
+  const { profile, loading, logout } = useAuth();
+
   return (
     <div className="flex flex-col min-h-screen bg-slate-50 text-slate-800">
       <header className="bg-indigo-900 text-white shadow-md">
@@ -15,17 +18,52 @@ export const Layout: React.FC = () => {
                 CampuFix
               </span>
             </Link>
-            <span className="text-xs bg-indigo-800 text-indigo-200 px-2.5 py-0.5 rounded-full font-medium">
+            <span className="hidden sm:inline-block text-xs bg-indigo-800 text-indigo-200 px-2.5 py-0.5 rounded-full font-medium">
               Maintenance Management
             </span>
           </div>
-          <nav className="flex space-x-4">
+
+          <nav className="flex items-center space-x-3">
             <Link
               to="/"
               className="px-3 py-1.5 rounded-md text-sm font-medium hover:bg-indigo-800 transition"
             >
               System Status
             </Link>
+
+            {!loading && profile ? (
+              <>
+                <Link
+                  to="/profile"
+                  className="px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-800 hover:bg-indigo-700 transition"
+                >
+                  My Profile ({profile.role})
+                </Link>
+                <button
+                  onClick={() => void logout()}
+                  className="px-3 py-1.5 rounded-md text-sm font-medium text-indigo-100 hover:bg-indigo-800 transition"
+                >
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              !loading && (
+                <>
+                  <Link
+                    to="/login"
+                    className="px-3 py-1.5 rounded-md text-sm font-medium hover:bg-indigo-800 transition"
+                  >
+                    Sign In
+                  </Link>
+                  <Link
+                    to="/register"
+                    className="px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-500 hover:bg-indigo-400 text-white transition"
+                  >
+                    Register
+                  </Link>
+                </>
+              )
+            )}
           </nav>
         </div>
       </header>
@@ -36,11 +74,15 @@ export const Layout: React.FC = () => {
 
       <footer className="bg-white border-t border-slate-200 py-6 text-sm text-slate-500">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-4">
-          <p>© {new Date().getFullYear()} CampuFix — Campus Maintenance Management System</p>
-          <p className="text-xs text-slate-400">Foundation Phase (P01)</p>
+          <p>
+            © {new Date().getFullYear()} CampuFix — Campus Maintenance Management
+            System
+          </p>
+          <p className="text-xs text-slate-400">
+            Authentication Foundation Phase (P03)
+          </p>
         </div>
       </footer>
     </div>
   );
 };
-

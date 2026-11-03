@@ -4,9 +4,9 @@
 
 Status: IN PROGRESS
 
-Current phase: P03 — Authentication Foundation
+Current phase: P04 — Email and Account Lifecycle
 
-Last completed phase: P02 — Supabase and Database
+Last completed phase: P03 — Authentication Foundation
 
 Last verified commit: Pending
 
@@ -16,7 +16,7 @@ Last verified commit: Pending
 |---|---|---|
 | P01 | Project Foundation | COMPLETE |
 | P02 | Supabase and Database | COMPLETE |
-| P03 | Authentication Foundation | NOT STARTED |
+| P03 | Authentication Foundation | COMPLETE |
 | P04 | Email and Account Lifecycle | NOT STARTED |
 | P05 | Authorization and Security | NOT STARTED |
 | P06 | Reference Data | NOT STARTED |
@@ -41,48 +41,53 @@ Record actual test results, including manual functional tests.
 
 ## Latest Checkpoint
 
-Date: 2026-11-02
-Current phase: P03 — Authentication Foundation
-Last completed phase: P02 — Supabase and Database
+Date: 2026-11-03
+Current phase: P04 — Email and Account Lifecycle
+Last completed phase: P03 — Authentication Foundation
 Commit: Pending
 Implemented:
-- Prisma ORM & Client: Configured Prisma 6.19.2 and `@prisma/client` with client generation and singleton client instantiation in `backend/src/config/prisma.ts`.
-- Schema Modeling: Implemented full domain schema in `backend/prisma/schema.prisma` covering all 10 domain entities (`UserProfile`, `Campus`, `Block`, `Floor`, `Room`, `MaintenanceCategory`, `MaintenanceRequest`, `RequestStatusHistory`, `AssignmentHistory`, `AuditLog`) and enums (`UserRole`, `AccountStatus`, `RequestStatus`, `RequestPriority`).
-- Migrations: Created reproducible initial SQL migration at `backend/prisma/migrations/20261102000000_init/migration.sql` with all tables, constraints, foreign keys, and indexes.
-- Database Seed: Created reproducible seed script at `backend/prisma/seed.ts` populating initial campuses (Engineering Faculty Campus [ENG], Main Campus [MAIN]), sample hierarchy (Block A, Floor 1, Room 101, Computer Lab 1), and standard maintenance categories (Electrical, Plumbing, HVAC, Furniture & Fixtures, General Maintenance).
-- Database Health & Connection Check: Added `checkDatabaseConnection()` utility with automatic credential sanitization and exposed `/api/v1/health/db` endpoint returning 200 (connected) or 503 (degraded) safely.
-- Environment Configuration: Documented `DATABASE_URL` (Supavisor pooler on 6543) and `DIRECT_URL` (direct session on 5432) in `backend/.env.example` and validated via Zod in `backend/src/config/env.ts`.
+- Backend Supabase Auth Client (`backend/src/config/supabase.ts`): Configured server-side Supabase Auth clients (`getSupabaseClient()` and `getSupabaseAdminClient()`) with `persistSession: false` and `autoRefreshToken: false`.
+- Backend Authentication Middleware (`backend/src/middleware/auth.middleware.ts`): Implemented `authenticate` middleware extracting `Authorization: Bearer <token>`, verifying the JWT using supported Supabase tooling (`supabase.auth.getUser(token)`), resolving/creating the trusted `UserProfile` in PostgreSQL, and enforcing `AccountStatus.SUSPENDED` restrictions.
+- Backend Auth Module (`backend/src/modules/auth/`):
+  - `auth.dto.ts`: Explicit `UserProfileDto` mapping (`toUserProfileDto`) so raw Prisma models are never returned.
+  - `auth.schema.ts`: Strict Zod schemas (`registerSchema`, `loginSchema`) validating email, password length, and display name.
+  - `auth.service.ts`: Implemented `verifyAccessToken`, `getOrCreateProfileForAuthUser`, `registerPublicUser`, and `loginUser`. Public registration strictly assigns `UserRole.STUDENT_STAFF`, rejects any request containing `ADMIN` or `TECHNICIAN` with `403 FORBIDDEN_ROLE_SELECTION`, and ignores user-editable `user_metadata` role fields.
+  - `auth.controller.ts` & `auth.routes.ts`: Exposed `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, and `GET /api/v1/users/me`.
+- Frontend Supabase Auth & Session Management:
+  - Installed `@supabase/supabase-js` in `frontend/` and created `frontend/src/lib/supabase.ts` with session persistence and auto-refresh enabled.
+  - Updated `frontend/src/lib/api.ts` with centralized `apiRequest` helper that automatically attaches `Authorization: Bearer <access_token>` from the active Supabase session.
+  - Created `AuthContext` (`frontend/src/features/auth/AuthContext.tsx`) supporting registration, login, logout, automatic session restoration on page refresh (`supabase.auth.getSession()` + `onAuthStateChange`), and fetching the trusted backend profile via `GET /api/v1/auth/me`.
+  - Created `ProtectedRoute` (`frontend/src/components/ProtectedRoute.tsx`) and frontend pages: `LoginPage`, `RegisterPage`, and `ProfilePage`.
 
 Automated tests:
-- Backend Vitest (12/12 passing):
-  - `tests/app.test.ts` (5 tests):
-    - `GET /api/health` returns 200 OK with expected JSON structure.
-    - `GET /api/v1/health` returns 200 OK matching API contract path.
-    - CORS headers properly set.
-    - 404 handler returns structured error without stack leak.
-    - Malformed JSON returns 400 with `INVALID_JSON` code.
-  - `tests/database.test.ts` (7 tests):
-    - Exports all expected enums with exact required values (`UserRole`, `AccountStatus`, `RequestStatus`, `RequestPriority`).
-    - Includes all 10 core domain models in Prisma `ModelName` enum.
-    - Fails gracefully when `DATABASE_URL` is not set without exposing secrets.
-    - Sanitizes passwords from connection failure error messages.
-    - Returns structured status on `GET /api/v1/health/db` (503 when disconnected).
-    - Verifies initial migration SQL file existence and table creation syntax.
-    - Verifies seed script existence and expected campus/category definitions.
+- Backend Vitest (21/21 passing across 3 test suites):
+  - `tests/app.test.ts` (5 tests): Health endpoints, CORS headers, 404 handler, and malformed JSON handling.
+  - `tests/database.test.ts` (7 tests): Prisma enum/model checks, credential sanitization, `/api/v1/health/db` (200 OK connected to live Supabase PostgreSQL), migration SQL, and seed script verification.
+  - `tests/auth.test.ts` (9 tests):
+    - Rejects missing `Authorization` header on `/api/v1/auth/me` and `/api/v1/users/me` with `401 UNAUTHORIZED`.
+    - Rejects malformed `Authorization` header with `401 UNAUTHORIZED`.
+    - Rejects invalid/forged JWT tokens via live Supabase verification with `401 UNAUTHORIZED`.
+    - Auto-provisions `STUDENT_STAFF` profile and ignores tampered `user_metadata.role = "ADMIN"`.
+    - Rejects suspended accounts with `403 ACCOUNT_SUSPENDED`.
+    - Rejects public registration attempts with `role: "ADMIN"` (`403 FORBIDDEN_ROLE_SELECTION`).
+    - Rejects public registration attempts with `role: "TECHNICIAN"` (`403 FORBIDDEN_ROLE_SELECTION`).
+    - Rejects invalid registration input payloads with `400 VALIDATION_ERROR`.
+    - End-to-end live Supabase Auth + PostgreSQL flow: registers a new `STUDENT_STAFF` account (`201`), rejects duplicate email (`409 EMAIL_ALREADY_EXISTS`), logs in (`200`), verifies the live Supabase JWT against `GET /api/v1/auth/me` (`200`) and `GET /api/v1/users/me` (`200`), and rejects wrong password login (`401 INVALID_CREDENTIALS`).
 - Backend Typecheck (`tsc --noEmit`): Passed (0 errors).
 - Backend Build (`tsc`): Passed (0 errors).
 - Frontend Typecheck (`tsc -b --noEmit`): Passed (0 errors).
 - Frontend Lint (`eslint .`): Passed (0 errors, 0 warnings).
-- Frontend Build (`vite build`): Passed (0 errors).
+- Frontend Build (`tsc -b && vite build`): Passed (0 errors).
 
 Manual tests:
-- Generated Prisma schema format and Prisma client generation verified directly.
-- Verified password sanitization ensures credentials in connection strings are never leaked to logs or API responses.
+- Verified live database migration deployment status (`prisma migrate deploy` against Supabase PostgreSQL).
+- Executed live end-to-end registration, login, duplicate email prevention, invalid password rejection, and Bearer token verification against Supabase Auth and PostgreSQL.
 
 Security checks:
-- Verified `DATABASE_URL` and `DIRECT_URL` are strictly server-side variables.
-- Verified connection error handler strips connection URLs and passwords before logging or returning.
-- Verified `.env` remains untracked and excluded in `.gitignore`.
+- Verified public signup cannot select `ADMIN` or `TECHNICIAN` (`403 FORBIDDEN_ROLE_SELECTION`).
+- Verified user-editable `user_metadata` in Supabase Auth is never trusted for application role assignment.
+- Verified JWT verification uses official `@supabase/supabase-js` (`supabase.auth.getUser(token)`) without custom JWT cryptography.
+- Verified `SUPABASE_SERVICE_ROLE_KEY` is confined strictly to the backend environment and never exposed to `VITE_` frontend variables.
 
 Known issues: None.
-Next action: P03 — Authentication Foundation.
+Next action: P04 — Email and Account Lifecycle.
