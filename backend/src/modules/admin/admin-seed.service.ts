@@ -2,6 +2,7 @@ import { timingSafeEqual } from "crypto";
 import { AccountStatus, UserRole } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { getSupabaseAdminClient } from "../../config/supabase.js";
+import { recordAuditLog } from "../audit/audit.service.js";
 
 export interface AdminSeedConfig {
   email?: string | undefined;
@@ -88,14 +89,12 @@ export async function seedInitialAdmin(config: AdminSeedConfig): Promise<AdminSe
         accountStatus: AccountStatus.ACTIVE
       }
     });
-    await prisma.auditLog.create({
-      data: {
-        actorUserId: null,
-        action: "ADMIN_SEEDED",
-        targetType: "UserProfile",
-        targetId: profile.id,
-        metadata: { email }
-      }
+    await recordAuditLog({
+      actorUserId: null,
+      action: "ADMIN_SEEDED",
+      targetType: "UserProfile",
+      targetId: profile.id,
+      metadata: { email }
     });
   } catch (err) {
     await admin.auth.admin.deleteUser(data.user.id).catch(() => undefined);

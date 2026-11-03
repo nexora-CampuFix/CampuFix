@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { publicInvitationsRouter } from "../invitations/invitation.routes.js";
 import { authenticate } from "../../middleware/auth.middleware.js";
+import { authRateLimiter } from "../../middleware/rateLimiter.js";
+import { usersRouter } from "../users/user.routes.js";
 import {
   handleRegister,
   handleLogin,
@@ -10,13 +12,10 @@ import {
 
 export const authRouter = Router();
 
-authRouter.post("/register", handleRegister);
-authRouter.post("/login", handleLogin);
-authRouter.post("/forgot-password", handleForgotPassword);
-authRouter.use("/invitations", publicInvitationsRouter);
+authRouter.post("/register", authRateLimiter, handleRegister);
+authRouter.post("/login", authRateLimiter, handleLogin);
+authRouter.post("/forgot-password", authRateLimiter, handleForgotPassword);
+authRouter.use("/invitations", authRateLimiter, publicInvitationsRouter);
 authRouter.get("/me", authenticate, handleGetMe);
 
-export const usersRouter = Router();
-
-usersRouter.get("/me", authenticate, handleGetMe);
-
+export { usersRouter };

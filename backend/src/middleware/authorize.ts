@@ -1,22 +1,63 @@
 import { Request, Response, NextFunction } from "express";
-import { UserRole } from "@prisma/client";
+import { AccountStatus, UserProfile, UserRole } from "@prisma/client";
 import { AppError } from "./errorHandler.js";
 
 /**
+ * Extracts and validates the authenticated CampuFix UserProfile from the request.
+ * Throws 401 if unauthenticated or 403 if the account is suspended.
+ */
+export function getAuthenticatedProfile(req: Request): UserProfile {
+  const profile = req.userProfile;
+  if (!profile) {
+    throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+  }
+  if (profile.accountStatus === AccountStatus.SUSPENDED) {
+    throw new AppError("Your account has been suspended", 403, "ACCOUNT_SUSPENDED");
+  }
+  return profile;
+}
+
+/**
  * Role guard. Must run after `authenticate`. The role is read from the trusted
- * database profile, never from the token or client input.
+ * database profile (`req.userProfile`), never from the token or client input.
  */
 export function requireRole(...roles: UserRole[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
-    if (!req.userProfile) {
-      next(new AppError("Authentication required", 401, "UNAUTHORIZED"));
-      return;
+    try {
+      const profile = getAuthenticatedProfile(req);
+      if (!roles.includes(profile.role)) {
+        throw new AppError(
+          "You do not have permission to perform this action",
+          403,
+          "FORBIDDEN"
+        );
+      }
+      next();
+    } catch (err) {
+      next(err);
     }
-    if (!roles.includes(req.userProfile.role)) {
-      next(new AppError("You do not have permission to perform this action", 403, "FORBIDDEN"));
-      return;
-    }
-    next();
   };
 }
 
+export const requireAdmin = requireRole(UserRole.ADMIN);
+export const requireTechnician = requireRole(UserRole.TECHNICIAN);
+export const requireStudentStaff = requireRole(UserRole.STUDENT_STAFF);
+
+/**
+ * Ensures the caller is either accessing their own user record or is an ADMIN.
+ */
+export function assertOwnAccountOrAdmin(actor: UserProfile, targetUserId: string): void {
+  if (actor.accountStatus === AccountStatus.SUSPENDED) {
+    throw new AppError("Your account has been suspended", 403, "ACCOUNT_SUSPENDED");
+  }
+  if (actor.role === UserRole.ADMIN) {
+    return;
+  }
+  if (actor.id !== targetUserId) {
+    throw new AppError(
+      "You do not have permission to access another user's account",
+      403,
+      "FORBIDDEN"
+    );
+  }
+}

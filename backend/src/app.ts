@@ -2,10 +2,14 @@ import express, { Express } from "express";
 import cors from "cors";
 import { env } from "./config/env.js";
 import { requestLogger } from "./middleware/requestLogger.js";
+import { apiRateLimiter } from "./middleware/rateLimiter.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { healthRouter } from "./routes/health.routes.js";
-import { authRouter, usersRouter } from "./modules/auth/auth.routes.js";
+import { authRouter } from "./modules/auth/auth.routes.js";
+import { usersRouter } from "./modules/users/user.routes.js";
 import { adminInvitationsRouter } from "./modules/invitations/invitation.routes.js";
+import { adminAuditRouter } from "./modules/audit/audit.routes.js";
+import { maintenanceRequestsRouter } from "./modules/maintenance-requests/maintenance-request.routes.js";
 
 export function createApp(): Express {
   const app = express();
@@ -28,12 +32,20 @@ export function createApp(): Express {
   app.use("/api/health", healthRouter);
   app.use("/api/v1/health", healthRouter);
 
+  // Apply general API rate limiter to v1 routes
+  app.use("/api/v1", apiRateLimiter);
+
   // Auth and User profile routes
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/users", usersRouter);
 
-  // Admin-only account lifecycle (technician invitations)
+  // Admin-only account lifecycle & audit routes
   app.use("/api/v1/admin/invitations", adminInvitationsRouter);
+  app.use("/api/v1/admin/users", usersRouter);
+  app.use("/api/v1/admin/audit-logs", adminAuditRouter);
+
+  // Maintenance request routes (ownership, assignment, and role-specific DTOs)
+  app.use("/api/v1/requests", maintenanceRequestsRouter);
 
   // 404 handler for undefined routes
   app.use(notFoundHandler);
@@ -43,4 +55,3 @@ export function createApp(): Express {
 
   return app;
 }
-
