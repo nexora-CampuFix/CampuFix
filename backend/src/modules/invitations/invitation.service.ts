@@ -6,6 +6,7 @@ import { getSupabaseAdminClient } from "../../config/supabase.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { sendEmail, isSmtpConfigured } from "../email/email.service.js";
 import { toUserProfileDto, UserProfileDto } from "../auth/auth.dto.js";
+import { recordAuditLog } from "../audit/audit.service.js";
 import { AcceptInvitationInput, CreateInvitationInput } from "./invitation.schema.js";
 
 export interface InvitationDto {
@@ -73,14 +74,12 @@ export async function createTechnicianInvitation(
     }
   });
 
-  await prisma.auditLog.create({
-    data: {
-      actorUserId: actorId,
-      action: "INVITATION_CREATED",
-      targetType: "Invitation",
-      targetId: invitation.id,
-      metadata: { email, role: UserRole.TECHNICIAN, expiresAt: expiresAt.toISOString() }
-    }
+  await recordAuditLog({
+    actorUserId: actorId,
+    action: "INVITATION_CREATED",
+    targetType: "Invitation",
+    targetId: invitation.id,
+    metadata: { email, role: UserRole.TECHNICIAN, expiresAt: expiresAt.toISOString() }
   });
 
   const inviteUrl = buildInviteUrl(token);
@@ -165,14 +164,12 @@ export async function acceptInvitation(input: AcceptInvitationInput): Promise<Us
         accountStatus: AccountStatus.ACTIVE
       }
     });
-    await prisma.auditLog.create({
-      data: {
-        actorUserId: profile.id,
-        action: "INVITATION_ACCEPTED",
-        targetType: "Invitation",
-        targetId: invitation.id,
-        metadata: { email: invitation.email, role: invitation.role }
-      }
+    await recordAuditLog({
+      actorUserId: profile.id,
+      action: "INVITATION_ACCEPTED",
+      targetType: "Invitation",
+      targetId: invitation.id,
+      metadata: { email: invitation.email, role: invitation.role }
     });
     return toUserProfileDto(profile);
   } catch (err) {

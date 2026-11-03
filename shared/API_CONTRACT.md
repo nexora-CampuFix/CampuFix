@@ -191,13 +191,37 @@ Verifies the `Authorization: Bearer <supabase_access_token>` header using Supaba
 }
 ```
 
-## Users (Partially Implemented in P03)
+## Users (Implemented in P03 & P05)
 
 ### GET /api/v1/users/me
 
 Returns the current authenticated user's CampuFix profile (same response shape as `GET /api/v1/auth/me`).
 
-Admin-only user management endpoints and technician invitations are planned for P04–P05.
+### PATCH /api/v1/users/me
+
+Allows an authenticated active user to update their own `displayName`. Attempting to pass `role` or `accountStatus` is rejected with `403 FORBIDDEN`.
+
+### GET /api/v1/users (also `/api/v1/admin/users`)
+
+ADMIN only (`401` unauthenticated, `403` non-admin). Supports query parameters `role`, `accountStatus`, `search`, `page`, `limit`. Returns `{ data: { users: UserProfileDto[] }, meta }`.
+
+### GET /api/v1/users/:userId
+
+Accessible by the account owner (`userId === currentUser.id`) or `ADMIN` (`403 FORBIDDEN` for cross-user access by non-admins). Returns `{ data: { user: UserProfileDto } }`.
+
+### PATCH /api/v1/users/:userId/status
+
+ADMIN only (`403 FORBIDDEN` for non-admins). Body: `{ "accountStatus": "ACTIVE" | "SUSPENDED" }`.
+- Administrators cannot suspend their own account (`400 CANNOT_SUSPEND_SELF`).
+- Cannot suspend the last active administrator (`400 LAST_ADMIN_REQUIRED`).
+- Preserves all historical records (`MaintenanceRequest`, `RequestStatusHistory`, `AssignmentHistory`, `AuditLog`).
+- Records an `AuditLog` (`USER_SUSPENDED` / `USER_ACTIVATED`).
+
+## Audit Logs (Implemented in P05)
+
+### GET /api/v1/admin/audit-logs
+
+ADMIN only (`401` unauthenticated, `403` non-admin). Supports optional filters `action`, `targetType`, `targetId`, `actorUserId`, `page`, `limit`. Returns `{ data: { auditLogs: AuditLogDto[] }, meta }`. Audit metadata automatically strips any secret/token/password keys before persistence.
 
 ## Campuses and Reference Data
 
@@ -309,8 +333,8 @@ identity information in technician DTOs.
 
 This is the API contract for CampuFix.
 Clearly distinguish planned endpoints from implemented endpoints:
-- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`
-- Planned: All remaining business endpoints slated for P04-P08.
+- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/invitations/validate`, `POST /api/v1/auth/invitations/accept`, `POST /api/v1/admin/invitations`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me`, `GET /api/v1/users`, `GET /api/v1/users/:userId`, `PATCH /api/v1/users/:userId/status`, `GET /api/v1/admin/audit-logs`, and role/ownership/assignment-authorized read endpoints `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `GET /api/v1/requests/:requestId/status-history`, `GET /api/v1/requests/:requestId/assignment-history`.
+- Planned: Reference data endpoints (P06), request creation & cancellation (P07), and workflow transition endpoints (P08).
 
 ## Account Lifecycle (Implemented in P04)
 

@@ -143,6 +143,11 @@ Technician responses must omit reporter identity fields entirely.
 
 Do not fetch a raw request object and rely on frontend hiding.
 
+Implemented in P05 (`backend/src/modules/maintenance-requests/`):
+- Explicit Prisma `select` definitions (`TECHNICIAN_REQUEST_SELECT`, `STUDENT_REQUEST_SELECT`, `ADMIN_REQUEST_SELECT`) ensure technician queries never select `requesterId`, `requester`, or status history `actorUserId`/`actor` (preventing requester ID leakage via initial `SUBMITTED` history rows).
+- Technician search queries (`buildRequestAccessWhere`) search only `title`, `description`, and `additionalLocationDetails` within assigned requests, never matching reporter name or email.
+- Role-specific DTO mappers (`toTechnicianMaintenanceRequestDto`, `toStudentMaintenanceRequestDto`, `toAdminMaintenanceRequestDto`) enforce strict output shapes.
+
 ## 10. Testing Architecture
 
 Use:
