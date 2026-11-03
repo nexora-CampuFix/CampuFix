@@ -55,6 +55,7 @@ model UserProfile {
   assignedAsNew     AssignmentHistory[]    @relation("NewTechnician")
   assignedAsPrev    AssignmentHistory[]    @relation("PreviousTechnician")
   auditLogs         AuditLog[]
+  sentInvitations   Invitation[]           @relation("InvitationInviter")
 
   @@map("user_profiles")
 }
@@ -208,3 +209,24 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+model Invitation {
+  id          String           @id @default(uuid())
+  email       String
+  role        UserRole         @default(TECHNICIAN)
+  tokenHash   String           @unique @map("token_hash")
+  status      InvitationStatus @default(PENDING)
+  expiresAt   DateTime         @map("expires_at")
+  invitedById String?          @map("invited_by_id")
+  invitedBy   UserProfile?     @relation("InvitationInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  acceptedAt  DateTime?        @map("accepted_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  @@index([email])
+  @@map("invitations")
+}

@@ -27,3 +27,11 @@ export const loginSchema = z
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 
+
+export const forgotPasswordSchema = z
+  .object({
+    email: z.string().trim().email("A valid email address is required")
+  })
+  .strict();
+
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;

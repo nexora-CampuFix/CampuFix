@@ -186,3 +186,7 @@ Technician query results must not include requester identity fields.
 Use explicit select clauses and role-specific DTO mapping.
 
 Do not serialize raw Prisma models.
+
+## 14. Invitation (P04)
+
+Table `invitations`: id, email, role (always TECHNICIAN), token_hash (SHA-256 of the raw token, unique; the raw token is never stored), status (PENDING | ACCEPTED | REVOKED), expires_at, invited_by_id (nullable FK to user_profiles, ON DELETE SET NULL), accepted_at, created_at. Index on email. Migration: `20261103000000_invitations`.
