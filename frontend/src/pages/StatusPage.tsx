@@ -162,13 +162,15 @@ export const StatusPage: React.FC = () => {
               </div>
               <div className="flex justify-between border-b border-slate-100 pb-2">
                 <span className="text-slate-500">Phase Status</span>
-                <span className="font-semibold text-indigo-700">P01 — Project Foundation</span>
+                <span className="font-semibold text-indigo-700">
+                  P03 — Authentication Foundation
+                </span>
               </div>
             </div>
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500">
-            Phase 1 acceptance: Both client and server independently runnable, health check operational.
+            Phase 3 acceptance: Supabase Auth registration, login, session restoration, and JWT-verified backend endpoints operational.
           </div>
         </div>
       </div>

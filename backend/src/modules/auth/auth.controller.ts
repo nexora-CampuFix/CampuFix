@@ -1,0 +1,75 @@
+import { Request, Response, NextFunction } from "express";
+import { AppError } from "../../middleware/errorHandler.js";
+import { registerSchema, loginSchema } from "./auth.schema.js";
+import { registerPublicUser, loginUser } from "./auth.service.js";
+import { toUserProfileDto } from "./auth.dto.js";
+
+export async function handleRegister(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    // Reject privileged role attempts before schema validation even if extra fields exist
+    if (
+      req.body &&
+      typeof req.body === "object" &&
+      "role" in req.body &&
+      req.body.role !== undefined &&
+      req.body.role !== "STUDENT_STAFF"
+    ) {
+      throw new AppError(
+        "Public registration cannot specify a privileged role. Only STUDENT_STAFF accounts can be registered publicly.",
+        403,
+        "FORBIDDEN_ROLE_SELECTION"
+      );
+    }
+
+    const input = registerSchema.parse(req.body);
+    const result = await registerPublicUser(input);
+
+    res.status(201).json({
+      data: result
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleLogin(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const input = loginSchema.parse(req.body);
+    const result = await loginUser(input);
+
+    res.status(200).json({
+      data: result
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleGetMe(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.userProfile) {
+      throw new AppError("Authenticated user profile not found", 401, "UNAUTHORIZED");
+    }
+
+    res.status(200).json({
+      data: {
+        user: toUserProfileDto(req.userProfile)
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+

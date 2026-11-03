@@ -91,27 +91,113 @@ Database connectivity check endpoint.
 }
 ```
 
-## Authentication
+## Authentication (Implemented in P03)
 
-Supabase Auth handles registration and login.
+Supabase Auth handles registration and login, coordinated with CampuFix user profile creation.
 
-The frontend obtains a Supabase access token and sends it to Express.
+### POST /api/v1/auth/register
 
-Suggested backend endpoint:
+Public registration for students and staff. Always creates a `STUDENT_STAFF` profile. Attempting to pass a privileged role (`ADMIN` or `TECHNICIAN`) returns `403 FORBIDDEN_ROLE_SELECTION`.
 
-GET /api/v1/auth/me
+**Request Body:**
+```json
+{
+  "email": "student@example.com",
+  "password": "Password123!",
+  "displayName": "Alex Morgan"
+}
+```
 
-Returns the authenticated CampuFix profile.
+**Success Response (201 Created):**
+```json
+{
+  "data": {
+    "profile": {
+      "id": "uuid",
+      "authUserId": "supabase-auth-uuid",
+      "email": "student@example.com",
+      "displayName": "Alex Morgan",
+      "role": "STUDENT_STAFF",
+      "accountStatus": "ACTIVE",
+      "createdAt": "2026-11-03T14:00:00.000Z",
+      "updatedAt": "2026-11-03T14:00:00.000Z"
+    },
+    "session": {
+      "accessToken": "<supabase_jwt>",
+      "refreshToken": "<supabase_refresh_token>",
+      "expiresIn": 3600,
+      "expiresAt": 1793530000
+    },
+    "emailConfirmationRequired": false
+  }
+}
+```
 
-## Users
+### POST /api/v1/auth/login
 
-GET /api/v1/users/me
+Authenticates a user with email and password via Supabase Auth and returns the session tokens alongside the trusted CampuFix profile.
 
-Returns current user's profile.
+**Request Body:**
+```json
+{
+  "email": "student@example.com",
+  "password": "Password123!"
+}
+```
 
-Admin-only user management endpoints are implemented when required.
+**Success Response (200 OK):**
+```json
+{
+  "data": {
+    "profile": {
+      "id": "uuid",
+      "authUserId": "supabase-auth-uuid",
+      "email": "student@example.com",
+      "displayName": "Alex Morgan",
+      "role": "STUDENT_STAFF",
+      "accountStatus": "ACTIVE",
+      "createdAt": "2026-11-03T14:00:00.000Z",
+      "updatedAt": "2026-11-03T14:00:00.000Z"
+    },
+    "session": {
+      "accessToken": "<supabase_jwt>",
+      "refreshToken": "<supabase_refresh_token>",
+      "expiresIn": 3600,
+      "expiresAt": 1793530000
+    }
+  }
+}
+```
 
-Technician invitations are admin-only.
+### GET /api/v1/auth/me
+
+Verifies the `Authorization: Bearer <supabase_access_token>` header using Supabase Auth and returns the authenticated CampuFix profile.
+
+**Success Response (200 OK):**
+```json
+{
+  "data": {
+    "user": {
+      "id": "uuid",
+      "authUserId": "supabase-auth-uuid",
+      "email": "student@example.com",
+      "displayName": "Alex Morgan",
+      "role": "STUDENT_STAFF",
+      "accountStatus": "ACTIVE",
+      "createdAt": "2026-11-03T14:00:00.000Z",
+      "updatedAt": "2026-11-03T14:00:00.000Z"
+    }
+  }
+}
+```
+
+## Users (Partially Implemented in P03)
+
+### GET /api/v1/users/me
+
+Returns the current authenticated user's CampuFix profile (same response shape as `GET /api/v1/auth/me`).
+
+Admin-only user management endpoints and technician invitations are planned for P04–P05.
 
 ## Campuses and Reference Data
 
@@ -223,5 +309,5 @@ identity information in technician DTOs.
 
 This is the API contract for CampuFix.
 Clearly distinguish planned endpoints from implemented endpoints:
-- Implemented: `GET /api/health`, `GET /api/v1/health`
-- Planned: All business endpoints slated for P02-P08.
+- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`
+- Planned: All remaining business endpoints slated for P04-P08.
