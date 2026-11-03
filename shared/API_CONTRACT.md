@@ -311,3 +311,17 @@ This is the API contract for CampuFix.
 Clearly distinguish planned endpoints from implemented endpoints:
 - Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`
 - Planned: All remaining business endpoints slated for P04-P08.
+
+## Account Lifecycle (Implemented in P04)
+
+### POST /api/v1/auth/forgot-password
+Public. Body: `{ "email" }`. Always returns `200 { data: { message } }` (same response whether or not the account exists). Recovery email is sent by Supabase Auth; the link redirects to `${APP_BASE_URL}/reset-password`. Invalid email: `400 VALIDATION_ERROR`.
+
+### POST /api/v1/admin/invitations
+ADMIN only (`401` unauthenticated, `403` other roles). Body: `{ "email" }` (no role field; `400` if supplied). Always creates a TECHNICIAN invitation, expiring after `INVITATION_TTL_HOURS` (default 72). Returns `201 { data: { invitation: { id, email, role, status, expiresAt, createdAt }, emailDelivery: "SENT" | "FAILED" | "NOT_CONFIGURED", inviteUrl? } }`. `inviteUrl` is only returned outside production when the email could not be sent (manual sharing fallback). `409 EMAIL_ALREADY_EXISTS` if an account exists. Earlier pending invitations for the same email are revoked.
+
+### GET /api/v1/auth/invitations/validate?token=...
+Public. `200 { data: { email, role } }`, `400 INVALID_INVITATION` (unknown/used/revoked), `410 INVITATION_EXPIRED`.
+
+### POST /api/v1/auth/invitations/accept
+Public. Body: `{ token, password, displayName? }`. Invitee sets their own password. Creates a confirmed Supabase user and a TECHNICIAN profile, marks the invitation ACCEPTED (single use). `201 { data: { user } }`; errors as above plus `409 EMAIL_ALREADY_EXISTS`.

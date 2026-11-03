@@ -5,7 +5,7 @@ import { env } from "../../config/env.js";
 import { getSupabaseClient, getSupabaseAdminClient } from "../../config/supabase.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { toUserProfileDto, UserProfileDto } from "./auth.dto.js";
-import { RegisterInput, LoginInput } from "./auth.schema.js";
+import { RegisterInput, LoginInput, ForgotPasswordInput } from "./auth.schema.js";
 
 export interface AuthTokenVerifier {
   verifyToken(token: string): Promise<User>;
@@ -140,6 +140,7 @@ export async function registerPublicUser(input: RegisterInput): Promise<Register
     email: normalizedEmail,
     password: input.password,
     options: {
+      emailRedirectTo: env.APP_BASE_URL.replace(/\/+$/, ""),
       data: {
         display_name: displayName
       }
@@ -155,7 +156,11 @@ export async function registerPublicUser(input: RegisterInput): Promise<Register
       error.message.toLowerCase().includes("email") ||
       error.status === 429;
 
-    if (isEmailRateLimit && env.SUPABASE_SERVICE_ROLE_KEY) {
+    if (
+      isEmailRateLimit &&
+      env.SUPABASE_SERVICE_ROLE_KEY &&
+      !env.EMAIL_VERIFICATION_REQUIRED
+    ) {
       const supabaseAdmin = getSupabaseAdminClient();
       const { data: adminData, error: adminError } =
         await supabaseAdmin.auth.admin.createUser({
@@ -223,8 +228,12 @@ export async function registerPublicUser(input: RegisterInput): Promise<Register
 
   let sessionData = data.session;
 
-  // When email confirmation is deferred in MVP and no session was returned, confirm and sign in if admin client is configured
-  if (!sessionData && env.SUPABASE_SERVICE_ROLE_KEY) {
+  // When email verification is not required (deferred; see EMAIL_VERIFICATION_REQUIRED) and no session was returned, confirm and sign in if admin client is configured
+  if (
+    !sessionData &&
+    env.SUPABASE_SERVICE_ROLE_KEY &&
+    !env.EMAIL_VERIFICATION_REQUIRED
+  ) {
     try {
       const supabaseAdmin = getSupabaseAdminClient();
       await supabaseAdmin.auth.admin.updateUserById(data.user.id, {
@@ -302,4 +311,24 @@ export async function loginUser(input: LoginInput): Promise<LoginResult> {
       expiresAt: data.session.expires_at
     }
   };
+}
+
+/**
+ * Starts Supabase-managed password recovery. Always resolves without revealing
+ * whether the email belongs to an account (prevents account enumeration).
+ * The recovery email is sent by Supabase Auth using its configured SMTP.
+ */
+export async function requestPasswordRecovery(input: ForgotPasswordInput): Promise<void> {
+  const email = input.email.trim().toLowerCase();
+  try {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `/reset-password`
+    });
+    if (error) {
+      console.error("Password recovery request failed:", error.status ?? "unknown");
+    }
+  } catch {
+    // Intentionally swallowed: the response must be identical regardless of outcome.
+  }
 }

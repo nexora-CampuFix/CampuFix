@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { AppError } from "../../middleware/errorHandler.js";
-import { registerSchema, loginSchema } from "./auth.schema.js";
-import { registerPublicUser, loginUser } from "./auth.service.js";
+import { registerSchema, loginSchema, forgotPasswordSchema } from "./auth.schema.js";
+import { registerPublicUser, loginUser, requestPasswordRecovery } from "./auth.service.js";
 import { toUserProfileDto } from "./auth.dto.js";
 
 export async function handleRegister(
@@ -73,3 +73,21 @@ export async function handleGetMe(
   }
 }
 
+
+export async function handleForgotPassword(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const input = forgotPasswordSchema.parse(req.body);
+    await requestPasswordRecovery(input);
+    res.status(200).json({
+      data: {
+        message: "If an account exists for that email, a password reset link has been sent."
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+}

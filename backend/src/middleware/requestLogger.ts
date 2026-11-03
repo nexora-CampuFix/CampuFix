@@ -2,7 +2,9 @@ import { Request, Response, NextFunction } from "express";
 
 export function requestLogger(req: Request, res: Response, next: NextFunction): void {
   const start = Date.now();
-  const { method, originalUrl } = req;
+  const { method } = req;
+  // Strip the query string so tokens (e.g. invitation tokens) are never logged
+  const originalUrl = req.originalUrl.split("?")[0] ?? "";
 
   // Avoid logging sensitive headers or payload
   res.on("finish", () => {

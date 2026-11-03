@@ -206,6 +206,70 @@ paths:
         "401":
           description: Unauthorized
 
+  /auth/forgot-password:
+    post:
+      summary: Request a password recovery email (always returns the same 200)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "200": { description: Generic acknowledgement (no account enumeration) }
+        "400": { description: Validation error }
+  /auth/invitations/validate:
+    get:
+      summary: Validate a technician invitation token
+      security: []
+      parameters:
+        - { name: token, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "Invitation is usable ({ email, role })" }
+        "400": { description: INVALID_INVITATION }
+        "410": { description: INVITATION_EXPIRED }
+  /auth/invitations/accept:
+    post:
+      summary: Accept an invitation and set a password (creates a TECHNICIAN account)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 8, maxLength: 128 }
+                displayName: { type: string, minLength: 2, maxLength: 100 }
+      responses:
+        "201": { description: Account created }
+        "400": { description: INVALID_INVITATION or validation error }
+        "409": { description: EMAIL_ALREADY_EXISTS }
+        "410": { description: INVITATION_EXPIRED }
+  /admin/invitations:
+    post:
+      summary: Admin invites a technician by email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "201": { description: Invitation created (emailDelivery SENT/FAILED/NOT_CONFIGURED) }
+        "400": { description: Validation error }
+        "401": { description: Unauthenticated }
+        "403": { description: Caller is not an ADMIN }
+        "409": { description: EMAIL_ALREADY_EXISTS }
   /campuses:
     get:
       summary: List active campuses
