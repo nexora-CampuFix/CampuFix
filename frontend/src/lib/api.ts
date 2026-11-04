@@ -5,6 +5,14 @@ import type {
   LoginResponseData,
   MeResponseData
 } from "../types/auth";
+import type {
+  Block,
+  Campus,
+  Floor,
+  MaintenanceCategory,
+  Room,
+  ValidatedLocationHierarchy
+} from "../types/reference-data";
 
 export interface HealthResponse {
   status: string;
@@ -147,4 +155,215 @@ export async function fetchAuthenticatedProfile(
     explicitToken
   );
   return data.user;
+}
+
+// ============================================================================
+// Reference Data API (P06)
+// ============================================================================
+
+export async function fetchCampuses(includeInactive = false): Promise<Campus[]> {
+  const query = includeInactive ? "?includeInactive=true" : "";
+  const data = await apiRequest<{ campuses: Campus[] }>(
+    `/api/v1/campuses${query}`
+  );
+  return data.campuses;
+}
+
+export async function fetchCampusBlocks(
+  campusId: string,
+  includeInactive = false
+): Promise<Block[]> {
+  const query = includeInactive ? "?includeInactive=true" : "";
+  const data = await apiRequest<{ blocks: Block[] }>(
+    `/api/v1/campuses/${encodeURIComponent(campusId)}/blocks${query}`
+  );
+  return data.blocks;
+}
+
+export async function fetchBlockFloors(
+  blockId: string,
+  includeInactive = false
+): Promise<Floor[]> {
+  const query = includeInactive ? "?includeInactive=true" : "";
+  const data = await apiRequest<{ floors: Floor[] }>(
+    `/api/v1/blocks/${encodeURIComponent(blockId)}/floors${query}`
+  );
+  return data.floors;
+}
+
+export async function fetchFloorRooms(
+  floorId: string,
+  includeInactive = false
+): Promise<Room[]> {
+  const query = includeInactive ? "?includeInactive=true" : "";
+  const data = await apiRequest<{ rooms: Room[] }>(
+    `/api/v1/floors/${encodeURIComponent(floorId)}/rooms${query}`
+  );
+  return data.rooms;
+}
+
+export async function fetchCategories(
+  includeInactive = false
+): Promise<MaintenanceCategory[]> {
+  const query = includeInactive ? "?includeInactive=true" : "";
+  const data = await apiRequest<{ categories: MaintenanceCategory[] }>(
+    `/api/v1/categories${query}`
+  );
+  return data.categories;
+}
+
+export async function validateLocationSelection(input: {
+  campusId: string;
+  blockId?: string | null;
+  floorId?: string | null;
+  roomId?: string | null;
+  additionalLocationDetails?: string | null;
+}): Promise<{ valid: boolean; location: ValidatedLocationHierarchy }> {
+  return apiRequest<{ valid: boolean; location: ValidatedLocationHierarchy }>(
+    "/api/v1/locations/validate",
+    {
+      method: "POST",
+      body: JSON.stringify(input)
+    }
+  );
+}
+
+// Admin Reference Data Management
+export async function createCampusRecord(input: {
+  name: string;
+  code: string;
+  isActive?: boolean;
+}): Promise<Campus> {
+  const data = await apiRequest<{ campus: Campus }>("/api/v1/campuses", {
+    method: "POST",
+    body: JSON.stringify(input)
+  });
+  return data.campus;
+}
+
+export async function updateCampusRecord(
+  campusId: string,
+  input: { name?: string; code?: string; isActive?: boolean }
+): Promise<Campus> {
+  const data = await apiRequest<{ campus: Campus }>(
+    `/api/v1/campuses/${encodeURIComponent(campusId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input)
+    }
+  );
+  return data.campus;
+}
+
+export async function createBlockRecord(
+  campusId: string,
+  input: { name: string; isActive?: boolean }
+): Promise<Block> {
+  const data = await apiRequest<{ block: Block }>(
+    `/api/v1/campuses/${encodeURIComponent(campusId)}/blocks`,
+    {
+      method: "POST",
+      body: JSON.stringify(input)
+    }
+  );
+  return data.block;
+}
+
+export async function updateBlockRecord(
+  blockId: string,
+  input: { name?: string; isActive?: boolean }
+): Promise<Block> {
+  const data = await apiRequest<{ block: Block }>(
+    `/api/v1/blocks/${encodeURIComponent(blockId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input)
+    }
+  );
+  return data.block;
+}
+
+export async function createFloorRecord(
+  blockId: string,
+  input: { name: string; isActive?: boolean }
+): Promise<Floor> {
+  const data = await apiRequest<{ floor: Floor }>(
+    `/api/v1/blocks/${encodeURIComponent(blockId)}/floors`,
+    {
+      method: "POST",
+      body: JSON.stringify(input)
+    }
+  );
+  return data.floor;
+}
+
+export async function updateFloorRecord(
+  floorId: string,
+  input: { name?: string; isActive?: boolean }
+): Promise<Floor> {
+  const data = await apiRequest<{ floor: Floor }>(
+    `/api/v1/floors/${encodeURIComponent(floorId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input)
+    }
+  );
+  return data.floor;
+}
+
+export async function createRoomRecord(
+  floorId: string,
+  input: { name: string; isActive?: boolean }
+): Promise<Room> {
+  const data = await apiRequest<{ room: Room }>(
+    `/api/v1/floors/${encodeURIComponent(floorId)}/rooms`,
+    {
+      method: "POST",
+      body: JSON.stringify(input)
+    }
+  );
+  return data.room;
+}
+
+export async function updateRoomRecord(
+  roomId: string,
+  input: { name?: string; isActive?: boolean }
+): Promise<Room> {
+  const data = await apiRequest<{ room: Room }>(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input)
+    }
+  );
+  return data.room;
+}
+
+export async function createCategoryRecord(input: {
+  name: string;
+  description?: string | null;
+  isActive?: boolean;
+}): Promise<MaintenanceCategory> {
+  const data = await apiRequest<{ category: MaintenanceCategory }>(
+    "/api/v1/categories",
+    {
+      method: "POST",
+      body: JSON.stringify(input)
+    }
+  );
+  return data.category;
+}
+
+export async function updateCategoryRecord(
+  categoryId: string,
+  input: { name?: string; description?: string | null; isActive?: boolean }
+): Promise<MaintenanceCategory> {
+  const data = await apiRequest<{ category: MaintenanceCategory }>(
+    `/api/v1/categories/${encodeURIComponent(categoryId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input)
+    }
+  );
+  return data.category;
 }

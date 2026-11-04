@@ -148,6 +148,10 @@ Implemented in P05 (`backend/src/modules/maintenance-requests/`):
 - Technician search queries (`buildRequestAccessWhere`) search only `title`, `description`, and `additionalLocationDetails` within assigned requests, never matching reporter name or email.
 - Role-specific DTO mappers (`toTechnicianMaintenanceRequestDto`, `toStudentMaintenanceRequestDto`, `toAdminMaintenanceRequestDto`) enforce strict output shapes.
 
+Implemented in P06 (`backend/src/modules/reference-data/` and `frontend/src/features/reference-data/`):
+- Reference data module managing `Campus`, `Block`, `Floor`, `Room`, and `MaintenanceCategory` with explicit Prisma `select` clauses, DTO mappers, Zod schemas, admin-only write enforcement (`requireAdmin`), and audit log recording (`CAMPUS_CREATED`/`UPDATED`, `BLOCK_CREATED`/`UPDATED`, `FLOOR_CREATED`/`UPDATED`, `ROOM_CREATED`/`UPDATED`, `CATEGORY_CREATED`/`UPDATED`).
+- `validateLocationHierarchy` (`POST /api/v1/locations/validate`) enforces strict `Campus → Block → Floor → Room` parent-child ownership while keeping lower levels optional (`blockId`, `floorId`, `roomId`) and supporting common areas (corridors, toilets, outdoor areas, shared spaces) via `additionalLocationDetails`.
+
 ## 10. Testing Architecture
 
 Use:

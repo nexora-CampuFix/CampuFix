@@ -223,19 +223,78 @@ ADMIN only (`403 FORBIDDEN` for non-admins). Body: `{ "accountStatus": "ACTIVE" 
 
 ADMIN only (`401` unauthenticated, `403` non-admin). Supports optional filters `action`, `targetType`, `targetId`, `actorUserId`, `page`, `limit`. Returns `{ data: { auditLogs: AuditLogDto[] }, meta }`. Audit metadata automatically strips any secret/token/password keys before persistence.
 
-## Campuses and Reference Data
+## Campuses and Reference Data (Implemented in P06)
 
-GET /api/v1/campuses
+### GET /api/v1/campuses
+Authenticated. Returns active campuses (`Engineering Faculty Campus` (`ENG`) and `Main Campus` (`MAIN`) initially). Optional query parameter `includeInactive=true` is honored for `ADMIN` only.
+Returns `200 { data: { campuses: CampusDto[] } }`.
 
-GET /api/v1/campuses/:campusId/blocks
+### GET /api/v1/campuses/:campusId
+Authenticated. Returns `200 { data: { campus: CampusDto } }` (`404 CAMPUS_NOT_FOUND` if missing or inactive for non-admin).
 
-GET /api/v1/blocks/:blockId/floors
+### POST /api/v1/campuses (also `/api/v1/admin/campuses`)
+ADMIN only (`403 FORBIDDEN` for non-admin). Body: `{ "name": string, "code": string, "isActive"?: boolean }`.
+Returns `201 { data: { campus: CampusDto } }`, or `409 CAMPUS_ALREADY_EXISTS`. Records `CAMPUS_CREATED` audit log.
 
-GET /api/v1/floors/:floorId/rooms
+### PATCH /api/v1/campuses/:campusId (also `/api/v1/admin/campuses/:campusId`)
+ADMIN only. Body: `{ "name"?: string, "code"?: string, "isActive"?: boolean }`.
+Returns `200 { data: { campus: CampusDto } }`. Records `CAMPUS_UPDATED` audit log.
 
-GET /api/v1/categories
+### GET /api/v1/campuses/:campusId/blocks
+Authenticated. Returns active blocks belonging to `:campusId` (or all blocks when `includeInactive=true` for `ADMIN`).
+Returns `200 { data: { blocks: BlockDto[] } }`.
 
-Reference data management endpoints are admin-only.
+### POST /api/v1/campuses/:campusId/blocks (also `POST /api/v1/blocks` and `/api/v1/admin/blocks`)
+ADMIN only. Body: `{ "name": string, "isActive"?: boolean }`.
+Returns `201 { data: { block: BlockDto } }`, or `409 BLOCK_ALREADY_EXISTS`. Records `BLOCK_CREATED` audit log.
+
+### PATCH /api/v1/blocks/:blockId (also `PATCH /api/v1/campuses/:campusId/blocks/:blockId`)
+ADMIN only. Body: `{ "name"?: string, "isActive"?: boolean }`. Validates parent campus consistency (`400 INVALID_LOCATION_HIERARCHY` if mismatched).
+Returns `200 { data: { block: BlockDto } }`. Records `BLOCK_UPDATED` audit log.
+
+### GET /api/v1/blocks/:blockId/floors
+Authenticated. Returns active floors belonging to `:blockId` (or all floors when `includeInactive=true` for `ADMIN`).
+Returns `200 { data: { floors: FloorDto[] } }`.
+
+### POST /api/v1/blocks/:blockId/floors (also `POST /api/v1/floors` and `/api/v1/admin/floors`)
+ADMIN only. Body: `{ "name": string, "isActive"?: boolean }`. Validates parent block/campus consistency.
+Returns `201 { data: { floor: FloorDto } }`, or `409 FLOOR_ALREADY_EXISTS`. Records `FLOOR_CREATED` audit log.
+
+### PATCH /api/v1/floors/:floorId (also `PATCH /api/v1/blocks/:blockId/floors/:floorId`)
+ADMIN only. Body: `{ "name"?: string, "isActive"?: boolean }`. Validates parent block consistency (`400 INVALID_LOCATION_HIERARCHY` if mismatched).
+Returns `200 { data: { floor: FloorDto } }`. Records `FLOOR_UPDATED` audit log.
+
+### GET /api/v1/floors/:floorId/rooms
+Authenticated. Returns active rooms belonging to `:floorId` (or all rooms when `includeInactive=true` for `ADMIN`).
+Returns `200 { data: { rooms: RoomDto[] } }`.
+
+### POST /api/v1/floors/:floorId/rooms (also `POST /api/v1/rooms` and `/api/v1/admin/rooms`)
+ADMIN only. Body: `{ "name": string, "isActive"?: boolean }`. Validates parent floor/block/campus consistency.
+Returns `201 { data: { room: RoomDto } }`, or `409 ROOM_ALREADY_EXISTS`. Records `ROOM_CREATED` audit log.
+
+### PATCH /api/v1/rooms/:roomId (also `PATCH /api/v1/floors/:floorId/rooms/:roomId`)
+ADMIN only. Body: `{ "name"?: string, "isActive"?: boolean }`. Validates parent floor consistency (`400 INVALID_LOCATION_HIERARCHY` if mismatched).
+Returns `200 { data: { room: RoomDto } }`. Records `ROOM_UPDATED` audit log.
+
+### GET /api/v1/categories
+Authenticated. Returns active maintenance categories (or all categories when `includeInactive=true` for `ADMIN`).
+Returns `200 { data: { categories: MaintenanceCategoryDto[] } }`.
+
+### GET /api/v1/categories/:categoryId
+Authenticated. Returns `200 { data: { category: MaintenanceCategoryDto } }`.
+
+### POST /api/v1/categories (also `/api/v1/admin/categories`)
+ADMIN only. Body: `{ "name": string, "description"?: string | null, "isActive"?: boolean }`.
+Returns `201 { data: { category: MaintenanceCategoryDto } }`, or `409 CATEGORY_ALREADY_EXISTS`. Records `CATEGORY_CREATED` audit log.
+
+### PATCH /api/v1/categories/:categoryId (also `/api/v1/admin/categories/:categoryId`)
+ADMIN only. Body: `{ "name"?: string, "description"?: string | null, "isActive"?: boolean }`.
+Returns `200 { data: { category: MaintenanceCategoryDto } }`. Records `CATEGORY_UPDATED` audit log.
+
+### POST /api/v1/locations/validate
+Authenticated. Validates a location hierarchy selection (`Campus → Block (optional) → Floor (optional) → Room (optional)` + `additionalLocationDetails` for corridors, toilets, outdoor areas, and shared spaces).
+Rejects skipped parent levels, inactive records, or mismatched parent-child relationships with `400 INVALID_LOCATION_HIERARCHY`.
+Returns `200 { data: { valid: true, location: ValidatedLocationHierarchyDto } }`.
 
 ## Maintenance Requests
 
@@ -333,8 +392,8 @@ identity information in technician DTOs.
 
 This is the API contract for CampuFix.
 Clearly distinguish planned endpoints from implemented endpoints:
-- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/invitations/validate`, `POST /api/v1/auth/invitations/accept`, `POST /api/v1/admin/invitations`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me`, `GET /api/v1/users`, `GET /api/v1/users/:userId`, `PATCH /api/v1/users/:userId/status`, `GET /api/v1/admin/audit-logs`, and role/ownership/assignment-authorized read endpoints `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `GET /api/v1/requests/:requestId/status-history`, `GET /api/v1/requests/:requestId/assignment-history`.
-- Planned: Reference data endpoints (P06), request creation & cancellation (P07), and workflow transition endpoints (P08).
+- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/invitations/validate`, `POST /api/v1/auth/invitations/accept`, `POST /api/v1/admin/invitations`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me`, `GET /api/v1/users`, `GET /api/v1/users/:userId`, `PATCH /api/v1/users/:userId/status`, `GET /api/v1/admin/audit-logs`, reference data endpoints (`GET/POST/PATCH /api/v1/campuses`, `GET/POST/PATCH /api/v1/campuses/:campusId/blocks`, `PATCH /api/v1/blocks/:blockId`, `GET/POST/PATCH /api/v1/blocks/:blockId/floors`, `PATCH /api/v1/floors/:floorId`, `GET/POST/PATCH /api/v1/floors/:floorId/rooms`, `PATCH /api/v1/rooms/:roomId`, `GET/POST/PATCH /api/v1/categories`, `POST /api/v1/locations/validate`), and role/ownership/assignment-authorized read endpoints `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `GET /api/v1/requests/:requestId/status-history`, `GET /api/v1/requests/:requestId/assignment-history`.
+- Planned: Request creation & cancellation (P07), and workflow transition endpoints (P08).
 
 ## Account Lifecycle (Implemented in P04)
 

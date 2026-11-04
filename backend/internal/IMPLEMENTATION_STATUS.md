@@ -4,9 +4,9 @@
 
 Status: IN PROGRESS
 
-Current phase: P06 — Reference Data
+Current phase: P07 — Maintenance Requests
 
-Last completed phase: P05 — Authorization and Security
+Last completed phase: P06 — Reference Data
 
 Last verified commit: Pending
 
@@ -19,7 +19,7 @@ Last verified commit: Pending
 | P03 | Authentication Foundation | COMPLETE |
 | P04 | Email and Account Lifecycle | COMPLETE |
 | P05 | Authorization and Security | COMPLETE |
-| P06 | Reference Data | NOT STARTED |
+| P06 | Reference Data | COMPLETE |
 | P07 | Maintenance Requests | NOT STARTED |
 | P08 | Request Workflow | NOT STARTED |
 | P09 | Frontend API Integration | NOT STARTED |
@@ -41,49 +41,51 @@ Record actual test results, including manual functional tests.
 
 ## Latest Checkpoint
 
-Date: 2026-11-03
-Current phase: P06 — Reference Data (NOT STARTED)
-Last completed phase: P05 — Authorization and Security
+Date: 2026-11-04
+Current phase: P07 — Maintenance Requests (NOT STARTED)
+Last completed phase: P06 — Reference Data
 Commit: Pending
-Implemented (P05):
-- Role-based authorization & account ownership middleware (`backend/src/middleware/authorize.ts`): `getAuthenticatedProfile`, `requireRole`, `requireAdmin`, `requireTechnician`, `requireStudentStaff`, and `assertOwnAccountOrAdmin` (enforces own-account access for non-admins and blocks suspended accounts with `403 ACCOUNT_SUSPENDED`).
-- Rate limiting middleware (`backend/src/middleware/rateLimiter.ts`): zero-dependency configurable rate limiters (`authRateLimiter` on `/api/v1/auth/*` lifecycle endpoints and `apiRateLimiter` on `/api/v1/*`) setting `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, and `Retry-After` headers, returning `429 RATE_LIMIT_EXCEEDED` when exceeded.
-- User management module (`backend/src/modules/users/`):
-  - `GET /api/v1/users/me` and `PATCH /api/v1/users/me` (updates own `displayName`; explicitly rejects `role` or `accountStatus` mutation attempts with `403 FORBIDDEN`).
-  - `GET /api/v1/users` (and `/api/v1/admin/users`, ADMIN only, paginated with `role`, `accountStatus`, `search` filters).
-  - `GET /api/v1/users/:userId` (own account or ADMIN; rejects cross-user access by non-admins with `403 FORBIDDEN`).
-  - `PATCH /api/v1/users/:userId/status` (ADMIN only; suspends or reactivates accounts, prevents self-suspension with `400 CANNOT_SUSPEND_SELF` and suspending the last active admin with `400 LAST_ADMIN_REQUIRED`, preserves all historical records, and records `USER_SUSPENDED` / `USER_ACTIVATED` audit logs).
-- Audit logging module (`backend/src/modules/audit/`):
-  - `recordAuditLog` and recursive `sanitizeAuditMetadata` scrubber that strips any secret/password/token/inviteUrl keys before storing metadata in `audit_logs`.
-  - `GET /api/v1/admin/audit-logs` (ADMIN only, paginated with `action`, `targetType`, `targetId`, `actorUserId` filters, mapped via `toAuditLogDto`).
-- Request ownership, technician assignment authorization, explicit Prisma `select` clauses, and role-specific DTOs (`backend/src/modules/maintenance-requests/`):
-  - `assertRequestOwnership`, `assertTechnicianAssignment`, `assertRequestReadAccess`, and `buildRequestAccessWhere`.
-  - Explicit DB selects (`TECHNICIAN_REQUEST_SELECT`, `STUDENT_REQUEST_SELECT`, `ADMIN_REQUEST_SELECT`) and role-specific DTO mappers (`toTechnicianMaintenanceRequestDto`, `toStudentMaintenanceRequestDto`, `toAdminMaintenanceRequestDto`, `toPrivacySafeStatusHistoryDto`, `toAdminStatusHistoryDto`, `toTechnicianAssignmentHistoryDto`, `toAdminAssignmentHistoryDto`).
-  - Technician queries omit `requesterId`, `requester`, and status history `actorUserId`/`actor` (preventing requester ID leakage via initial `SUBMITTED` history rows), and technician search queries never match reporter name or email.
-  - Mounted authorized read endpoints `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `GET /api/v1/requests/:requestId/status-history`, and `GET /api/v1/requests/:requestId/assignment-history`.
-- Configured `fileParallelism: false` in `backend/vitest.config.ts` so live Supabase PostgreSQL integration test suites run sequentially without cross-file race conditions.
+Implemented (P06):
+- Reference data database seed & idempotent bootstrap (`backend/prisma/seed.ts` and `ensureInitialReferenceData` in `backend/src/modules/reference-data/reference-data.service.ts`):
+  - Seeds the two agreed initial campuses (`Engineering Faculty Campus` (`ENG`) and `Main Campus` (`MAIN`)) and 5 initial maintenance categories (`Electrical`, `Plumbing`, `HVAC`, `Furniture & Fixtures`, `General Maintenance`).
+  - Removed invented placeholder blocks/floors/rooms from the database seed in compliance with `P06_REFERENCE_DATA.md`, `BLUEPRINT.md`, and `DECISIONS.md`.
+- Reference data module (`backend/src/modules/reference-data/`):
+  - Explicit Prisma `select` definitions and DTO mappers (`toCampusDto`, `toBlockDto`, `toFloorDto`, `toRoomDto`, `toMaintenanceCategoryDto`).
+  - Zod validation schemas (`reference-data.schema.ts`) for all path params, query params (`includeInactive`), and request bodies.
+  - Campus operations & endpoints: `GET /api/v1/campuses`, `GET /api/v1/campuses/:campusId`, `POST /api/v1/campuses` (`ADMIN`), `PATCH /api/v1/campuses/:campusId` (`ADMIN`).
+  - Block operations & endpoints (`Campus → Block`): `GET /api/v1/campuses/:campusId/blocks`, `POST /api/v1/campuses/:campusId/blocks` (`ADMIN`), `PATCH /api/v1/blocks/:blockId` (`ADMIN`, plus nested `/api/v1/campuses/:campusId/blocks/:blockId`).
+  - Floor operations & endpoints (`Block → Floor`): `GET /api/v1/blocks/:blockId/floors`, `POST /api/v1/blocks/:blockId/floors` (`ADMIN`), `PATCH /api/v1/floors/:floorId` (`ADMIN`, plus nested `/api/v1/blocks/:blockId/floors/:floorId`).
+  - Room operations & endpoints (`Floor → Room/Classroom`): `GET /api/v1/floors/:floorId/rooms`, `POST /api/v1/floors/:floorId/rooms` (`ADMIN`), `PATCH /api/v1/rooms/:roomId` (`ADMIN`, plus nested `/api/v1/floors/:floorId/rooms/:roomId`).
+  - Maintenance category operations & endpoints: `GET /api/v1/categories`, `GET /api/v1/categories/:categoryId`, `POST /api/v1/categories` (`ADMIN`), `PATCH /api/v1/categories/:categoryId` (`ADMIN`).
+  - Location hierarchy validation (`validateLocationHierarchy` and `POST /api/v1/locations/validate`):
+    - Enforces `Campus → Block → Floor → Room` parent-child ownership (`block.campusId === campusId`, `floor.blockId === blockId`, `room.floorId === floorId`).
+    - Rejects skipped parent levels (`floorId` without `blockId`; `roomId` without `floorId` and `blockId`), inactive reference items, and mismatched parent-child combinations with `400 INVALID_LOCATION_HIERARCHY`.
+    - Supports optional lower levels (`blockId`, `floorId`, `roomId` all nullable/optional) and common-area locations (corridors, toilets, outdoor areas, shared spaces) via `additionalLocationDetails`.
+  - Records audit log entries (`CAMPUS_CREATED`, `CAMPUS_UPDATED`, `BLOCK_CREATED`, `BLOCK_UPDATED`, `FLOOR_CREATED`, `FLOOR_UPDATED`, `ROOM_CREATED`, `ROOM_UPDATED`, `CATEGORY_CREATED`, `CATEGORY_UPDATED`).
+- Frontend reference data integration (`frontend/src/types/reference-data.ts`, `frontend/src/lib/api.ts`, `frontend/src/features/reference-data/LocationSelector.tsx`, `frontend/src/pages/ReferenceDataPage.tsx`):
+  - Reusable cascading `LocationSelector` component that automatically resets child levels when parent selections change, supports optional levels and common-area details, and integrates with `/reference-data` page and admin reference data management controls.
 - Updated documentation: `shared/API_CONTRACT.md`, `shared/openapi.yaml`, `backend/internal/ARCHITECTURE.md`, `backend/internal/IMPLEMENTATION_STATUS.md`.
 
 Automated tests:
-- Backend Vitest: 50/50 passing across 5 test files (`app.test.ts`, `database.test.ts`, `auth.test.ts`, `lifecycle.test.ts`, and new `authorization.test.ts` with 12 comprehensive P05 tests).
-- Backend `npm run typecheck` and `npm run build`: passed.
-- Frontend `npm run build`: passed.
+- Backend Vitest: 56/56 passing across 6 test files (`app.test.ts`, `database.test.ts`, `auth.test.ts`, `lifecycle.test.ts`, `authorization.test.ts`, and new `reference-data.test.ts`).
+- Backend `npm --prefix backend run prisma:seed`, `npm --prefix backend run typecheck`, and `npm --prefix backend run build`: passed.
+- Frontend `npm --prefix frontend run build`: passed.
 
 Manual & functional verification:
-- Exercised live PostgreSQL + Express routes across all 3 roles (`STUDENT_STAFF`, `TECHNICIAN`, `ADMIN`) and unauthenticated callers.
-- Verified suspended account rejection (`403 ACCOUNT_SUSPENDED`), historical record preservation on suspension, and account reactivation.
-- Verified cross-user request isolation (`403 FORBIDDEN`) and technician unassigned / other-technician request rejection (`403 FORBIDDEN`).
-- Inspected serialized technician JSON responses across list, detail, nested relations (`statusHistories`, `assignmentHistories`, location hierarchy, category), search queries (confirming searching by reporter name/email returns 0 matches), and error responses (`400`, `403`, `404`) to confirm zero reporter identity leakage.
+- Executed `prisma db seed` against live Supabase PostgreSQL and verified the two initial campuses (`Engineering Faculty Campus` (`ENG`) and `Main Campus` (`MAIN`)) and 5 maintenance categories exist without invented blocks/floors/rooms.
+- Verified full admin creation and updating of campuses, blocks, floors, rooms, and categories, including active/inactive toggling and duplicate detection (`409`).
+- Verified location hierarchy validation for campus-only outdoor areas, campus+block shared spaces, campus+block+floor common areas (corridors, toilets) with `roomId: null`, and full classroom selections, as well as rejection of cross-campus blocks, cross-block floors, cross-floor rooms, and skipped hierarchy levels (`400 INVALID_LOCATION_HIERARCHY`).
+- Verified requests with no room (`roomId: null`) and common-area locations persist and serialize properly across `STUDENT_STAFF`, `TECHNICIAN` (with zero reporter identity leakage), and `ADMIN` views.
 
 Security checks:
-- Roles and account status are always loaded from trusted PostgreSQL `user_profiles` rows (tampered JWT `user_metadata` / `app_metadata` roles ignored).
-- Non-admin users cannot access admin endpoints or mutate their own `role` or `accountStatus`.
-- Technician responses never include `requesterId`, `requester`, `reporter`, `actorUserId`, `actor`, or any reporter name/email/ID values.
-- Audit log metadata automatically strips secret/credential keys before database persistence.
+- Unauthenticated access to reference data endpoints is rejected with `401 UNAUTHORIZED`.
+- `STUDENT_STAFF` and `TECHNICIAN` are rejected with `403 FORBIDDEN` on all reference data create/update endpoints (`POST`/`PATCH` on campuses, blocks, floors, rooms, categories).
+- Non-admin users only receive active reference data (`isActive: true`), even if `?includeInactive=true` is passed in the query string.
+- Technician responses for common-area and roomless requests omit all reporter identity fields.
 
 Known issues / limitations:
-- SMTP and Supabase redirect URL notes from P04 remain unchanged (see P04 notes: Gmail free tier ~500/day limit; `EMAIL_VERIFICATION_REQUIRED=false` by default per DECISIONS.md).
-- Reference data CRUD (P06), maintenance request creation/cancellation (P07), workflow transitions (P08), and frontend role/request UI integration (P09) are slated for upcoming phases.
+- SMTP and Supabase redirect URL notes from P04 remain unchanged (Gmail free tier ~500/day limit; `EMAIL_VERIFICATION_REQUIRED=false` by default per DECISIONS.md).
+- Request creation and cancellation endpoints (P07), workflow transition endpoints (P08), and full frontend workflow integration (P09) are slated for upcoming phases.
 - `npm audit` reports 4 high-severity advisories in existing dependencies (not investigated).
 
-Next action: P06 — Reference Data.
+Next action: P07 — Maintenance Requests.
