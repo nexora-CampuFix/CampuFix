@@ -163,14 +163,14 @@ export const StatusPage: React.FC = () => {
               <div className="flex justify-between border-b border-slate-100 pb-2">
                 <span className="text-slate-500">Phase Status</span>
                 <span className="font-semibold text-indigo-700">
-                  P06 — Reference Data
+                  P07 — Maintenance Requests
                 </span>
               </div>
             </div>
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500">
-            Phase 6 acceptance: Initial campuses, optional location hierarchy (Campus → Block → Floor → Room), common-area support, and admin category/location management operational.
+            Phase 7 acceptance: Request creation, role-specific retrieval & DTOs, filtering, pagination, initial status history, and eligible owner cancellation operational.
           </div>
         </div>
       </div>

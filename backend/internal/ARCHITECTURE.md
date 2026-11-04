@@ -152,6 +152,11 @@ Implemented in P06 (`backend/src/modules/reference-data/` and `frontend/src/feat
 - Reference data module managing `Campus`, `Block`, `Floor`, `Room`, and `MaintenanceCategory` with explicit Prisma `select` clauses, DTO mappers, Zod schemas, admin-only write enforcement (`requireAdmin`), and audit log recording (`CAMPUS_CREATED`/`UPDATED`, `BLOCK_CREATED`/`UPDATED`, `FLOOR_CREATED`/`UPDATED`, `ROOM_CREATED`/`UPDATED`, `CATEGORY_CREATED`/`UPDATED`).
 - `validateLocationHierarchy` (`POST /api/v1/locations/validate`) enforces strict `Campus → Block → Floor → Room` parent-child ownership while keeping lower levels optional (`blockId`, `floorId`, `roomId`) and supporting common areas (corridors, toilets, outdoor areas, shared spaces) via `additionalLocationDetails`.
 
+Implemented in P07 (`backend/src/modules/maintenance-requests/` and `frontend/src/pages/RequestsPage.tsx`):
+- `createMaintenanceRequest` (`POST /api/v1/requests`): restricted to active `STUDENT_STAFF`, derives `requesterId` strictly from the authenticated user profile (stripping any untrusted browser identity/workflow fields), validates active category (`INVALID_CATEGORY`) and location hierarchy (`validateLocationHierarchy`), atomically creates the `MaintenanceRequest` (`status: SUBMITTED`) and initial `RequestStatusHistory` (`previousStatus: null, newStatus: SUBMITTED`), and logs `REQUEST_CREATED`.
+- `listAccessibleRequests` (`GET /api/v1/requests`) and `getAccessibleRequestById` (`GET /api/v1/requests/:requestId`): enforce role-based query scoping (`STUDENT_STAFF` own requests, `ADMIN` all requests with reporter identity, `TECHNICIAN` assigned requests only with technician-safe DTOs), filtering (`status`, `priority`, `campusId`, `blockId`, `floorId`, `roomId`, `categoryId`, `search`), and deterministic pagination (`orderBy: [{ createdAt: "desc" }, { id: "desc" }]`).
+- `cancelMaintenanceRequest` (`POST /api/v1/requests/:requestId/cancel`): restricted to the `STUDENT_STAFF` request owner and eligible pre-work statuses (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`), atomically transitions to `CANCELLED`, records `RequestStatusHistory`, and logs `REQUEST_CANCELLED`.
+
 ## 10. Testing Architecture
 
 Use:

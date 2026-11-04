@@ -17,6 +17,21 @@ function assertActiveActor(actor: UserProfile): void {
 }
 
 /**
+ * Enforces that only an active STUDENT_STAFF user can submit a maintenance request.
+ */
+export function assertCanCreateRequest(actor: UserProfile): void {
+  assertActiveActor(actor);
+
+  if (actor.role !== UserRole.STUDENT_STAFF) {
+    throw new AppError(
+      "Only students and staff can submit maintenance requests",
+      403,
+      "FORBIDDEN"
+    );
+  }
+}
+
+/**
  * Enforces that a STUDENT_STAFF user owns the given maintenance request
  * (or that the caller is an ADMIN when allowAdmin is true).
  */

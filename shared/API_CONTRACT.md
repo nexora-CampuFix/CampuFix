@@ -296,20 +296,53 @@ Authenticated. Validates a location hierarchy selection (`Campus → Block (opti
 Rejects skipped parent levels, inactive records, or mismatched parent-child relationships with `400 INVALID_LOCATION_HIERARCHY`.
 Returns `200 { data: { valid: true, location: ValidatedLocationHierarchyDto } }`.
 
-## Maintenance Requests
+## Maintenance Requests (Implemented in P05 & P07)
 
-POST /api/v1/requests
+### POST /api/v1/requests
+Authenticated `STUDENT_STAFF` only (`401` unauthenticated, `403` for `ADMIN` and `TECHNICIAN`).
+Body:
+```json
+{
+  "title": "Broken classroom light",
+  "description": "The ceiling light is not working.",
+  "categoryId": "uuid",
+  "campusId": "uuid",
+  "blockId": null,
+  "floorId": null,
+  "roomId": null,
+  "additionalLocationDetails": "Near the main corridor"
+}
+```
+- `requesterId` is strictly derived from the authenticated user (`req.userProfile.id`). Any `requesterId`, `requester`, `status`, `priority`, or `assignedTechnicianId` supplied in the request body is stripped/ignored.
+- Validates active `categoryId` (`400 INVALID_CATEGORY`) and active location hierarchy (`Campus → Block (optional) → Floor (optional) → Room (optional)` via `validateLocationHierarchy`, `400 INVALID_LOCATION_HIERARCHY`).
+- Atomically creates the `MaintenanceRequest` (`status: "SUBMITTED"`, `priority: null`) and initial `RequestStatusHistory` (`previousStatus: null`, `newStatus: "SUBMITTED"`), and records a `REQUEST_CREATED` audit log.
+- Returns `201 { data: { request: StudentMaintenanceRequestDto } }`.
 
-GET /api/v1/requests
+### GET /api/v1/requests
+Authenticated. Supports query parameters:
+- `status` (`SUBMITTED` | `UNDER_REVIEW` | `APPROVED` | `ASSIGNED` | `IN_PROGRESS` | `RESOLVED` | `CLOSED` | `REJECTED` | `CANCELLED`)
+- `priority` (`LOW` | `MEDIUM` | `HIGH` | `URGENT`)
+- `campusId`, `blockId`, `floorId`, `roomId`, `categoryId` (UUIDs)
+- `requesterId`, `assignedTechnicianId` (UUIDs, honored for `ADMIN` only)
+- `search` (keyword search)
+- `page` (default `1`), `limit` (default `25`, max `100`)
 
-GET /api/v1/requests/:requestId
+List results and DTOs depend on role:
+- `STUDENT_STAFF`: own requests only (`StudentMaintenanceRequestDto[]`).
+- `ADMIN`: all requests (`AdminMaintenanceRequestDto[]`, including `requester` identity).
+- `TECHNICIAN`: assigned requests only (`TechnicianMaintenanceRequestDto[]`, omitting all reporter identity fields).
 
-POST /api/v1/requests/:requestId/cancel
+Returns `200 { data: { requests: RoleSpecificMaintenanceRequestDto[] }, meta: { page, limit, total, totalPages } }`.
 
-List results depend on role:
-- STUDENT_STAFF: own requests.
-- ADMIN: all requests.
-- TECHNICIAN: assigned requests only.
+### GET /api/v1/requests/:requestId
+Authenticated. Enforces ownership (`STUDENT_STAFF`), assignment (`TECHNICIAN`), or full access (`ADMIN`). Returns `200 { data: { request: RoleSpecificMaintenanceRequestDto } }`, `403 FORBIDDEN`, or `404 REQUEST_NOT_FOUND`.
+
+### POST /api/v1/requests/:requestId/cancel
+Authenticated `STUDENT_STAFF` request owner only (`403 FORBIDDEN` for non-owners, `TECHNICIAN`, or `ADMIN`). Optional body: `{ "note"?: string | null }`.
+- Eligible only before technician work begins (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`).
+- Rejects cancellation when status is `IN_PROGRESS`, `RESOLVED`, `CLOSED`, `REJECTED`, or `CANCELLED` with `400 INVALID_STATUS_TRANSITION`.
+- Atomically updates request status to `CANCELLED`, appends a `RequestStatusHistory` record (`previousStatus -> CANCELLED`), and records a `REQUEST_CANCELLED` audit log.
+- Returns `200 { data: { request: StudentMaintenanceRequestDto } }`.
 
 ## Administrative Workflow
 
@@ -392,8 +425,8 @@ identity information in technician DTOs.
 
 This is the API contract for CampuFix.
 Clearly distinguish planned endpoints from implemented endpoints:
-- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/invitations/validate`, `POST /api/v1/auth/invitations/accept`, `POST /api/v1/admin/invitations`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me`, `GET /api/v1/users`, `GET /api/v1/users/:userId`, `PATCH /api/v1/users/:userId/status`, `GET /api/v1/admin/audit-logs`, reference data endpoints (`GET/POST/PATCH /api/v1/campuses`, `GET/POST/PATCH /api/v1/campuses/:campusId/blocks`, `PATCH /api/v1/blocks/:blockId`, `GET/POST/PATCH /api/v1/blocks/:blockId/floors`, `PATCH /api/v1/floors/:floorId`, `GET/POST/PATCH /api/v1/floors/:floorId/rooms`, `PATCH /api/v1/rooms/:roomId`, `GET/POST/PATCH /api/v1/categories`, `POST /api/v1/locations/validate`), and role/ownership/assignment-authorized read endpoints `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `GET /api/v1/requests/:requestId/status-history`, `GET /api/v1/requests/:requestId/assignment-history`.
-- Planned: Request creation & cancellation (P07), and workflow transition endpoints (P08).
+- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/invitations/validate`, `POST /api/v1/auth/invitations/accept`, `POST /api/v1/admin/invitations`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me`, `GET /api/v1/users`, `GET /api/v1/users/:userId`, `PATCH /api/v1/users/:userId/status`, `GET /api/v1/admin/audit-logs`, reference data endpoints (`GET/POST/PATCH /api/v1/campuses`, `GET/POST/PATCH /api/v1/campuses/:campusId/blocks`, `PATCH /api/v1/blocks/:blockId`, `GET/POST/PATCH /api/v1/blocks/:blockId/floors`, `PATCH /api/v1/floors/:floorId`, `GET/POST/PATCH /api/v1/floors/:floorId/rooms`, `PATCH /api/v1/rooms/:roomId`, `GET/POST/PATCH /api/v1/categories`, `POST /api/v1/locations/validate`), and maintenance request endpoints `POST /api/v1/requests`, `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `POST /api/v1/requests/:requestId/cancel`, `GET /api/v1/requests/:requestId/status-history`, `GET /api/v1/requests/:requestId/assignment-history`.
+- Planned: Administrative and technician workflow transition endpoints (P08).
 
 ## Account Lifecycle (Implemented in P04)
 

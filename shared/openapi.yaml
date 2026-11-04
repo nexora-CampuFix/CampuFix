@@ -603,18 +603,29 @@ paths:
 
   /requests:
     get:
-      summary: List requests accessible to the authenticated user
+      summary: List requests accessible to the authenticated user (own for STUDENT_STAFF, all for ADMIN, assigned for TECHNICIAN)
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/RequestStatus" } }
+        - { name: priority, in: query, required: false, schema: { $ref: "#/components/schemas/Priority" } }
+        - { name: campusId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: blockId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: floorId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: roomId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: categoryId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: search, in: query, required: false, schema: { type: string, maxLength: 200 } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
       responses:
         "200":
-          description: Request list
+          description: Paginated role-specific request list
         "401":
           description: Unauthorized
         "403":
           description: Forbidden
 
     post:
-      summary: Submit a maintenance request
-      description: Requester identity is derived from the authenticated user.
+      summary: Submit a maintenance request (STUDENT_STAFF only)
+      description: Requester identity is strictly derived from the authenticated user. Creates initial SUBMITTED status history record.
       requestBody:
         required: true
         content:
@@ -625,9 +636,11 @@ paths:
         "201":
           description: Request created
         "400":
-          description: Validation error
+          description: Validation error, INVALID_CATEGORY, or INVALID_LOCATION_HIERARCHY
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden (only STUDENT_STAFF may submit requests)
 
   /requests/{requestId}:
     parameters:
@@ -636,6 +649,7 @@ paths:
         required: true
         schema:
           type: string
+          format: uuid
     get:
       summary: Get an accessible maintenance request
       responses:
@@ -648,20 +662,34 @@ paths:
 
   /requests/{requestId}/cancel:
     post:
-      summary: Cancel an eligible request owned by the authenticated user
+      summary: Cancel an eligible request owned by the authenticated STUDENT_STAFF user (before work starts)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Request cancelled
         "400":
-          description: Invalid workflow transition
+          description: INVALID_STATUS_TRANSITION (not in an eligible pre-work state)
         "403":
           description: Forbidden
+        "404":
+          description: Request not found
 
   /requests/{requestId}/approve:
     post:
