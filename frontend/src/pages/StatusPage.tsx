@@ -163,14 +163,14 @@ export const StatusPage: React.FC = () => {
               <div className="flex justify-between border-b border-slate-100 pb-2">
                 <span className="text-slate-500">Phase Status</span>
                 <span className="font-semibold text-indigo-700">
-                  P03 — Authentication Foundation
+                  P06 — Reference Data
                 </span>
               </div>
             </div>
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500">
-            Phase 3 acceptance: Supabase Auth registration, login, session restoration, and JWT-verified backend endpoints operational.
+            Phase 6 acceptance: Initial campuses, optional location hierarchy (Campus → Block → Floor → Room), common-area support, and admin category/location management operational.
           </div>
         </div>
       </div>

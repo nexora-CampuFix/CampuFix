@@ -34,6 +34,12 @@ export const Layout: React.FC = () => {
             {!loading && profile ? (
               <>
                 <Link
+                  to="/reference-data"
+                  className="px-3 py-1.5 rounded-md text-sm font-medium hover:bg-indigo-800 transition"
+                >
+                  Reference Data
+                </Link>
+                <Link
                   to="/profile"
                   className="px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-800 hover:bg-indigo-700 transition"
                 >
@@ -79,7 +85,7 @@ export const Layout: React.FC = () => {
             System
           </p>
           <p className="text-xs text-slate-400">
-            Authentication Foundation Phase (P03)
+            Reference Data Phase (P06)
           </p>
         </div>
       </footer>

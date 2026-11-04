@@ -2,33 +2,63 @@
 
 **Campus Maintenance Management System**
 
-CampuFix is a university campus maintenance management system designed to organize maintenance requests, improve communication between students and maintenance staff, and simplify maintenance operations.
+CampuFix is a university campus maintenance management system designed to organize maintenance requests, improve communication between students/staff and maintenance personnel, and simplify maintenance operations across university campuses.
+
+---
+
+## Architecture & Technology Stack
+
+- **Architecture Style**: Modular monolith with decoupled frontend and backend.
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7, Supabase JS Client.
+- **Backend**: Node.js, Express, TypeScript, Prisma ORM (v6), Zod request validation, Vitest, Supertest, Nodemailer.
+- **Database & Identity**: Supabase (PostgreSQL with connection pooler and direct migration URL, Supabase Auth).
+- **Security & Authorization**: Express backend acts as the sole authority for roles and permissions. Role data is loaded from trusted database records (never user-editable JWT metadata).
+
+---
+
+## User Roles & Core Permissions
+
+| Role | Scope & Permissions | Privacy Protections |
+|---|---|---|
+| **STUDENT_STAFF** | Public self-registration. Can submit requests, track own request statuses, and cancel eligible requests. | Can only view and interact with their own submitted requests. |
+| **TECHNICIAN** | Created exclusively via administrator email invitation. Can view and work on assigned requests. | **Strict reporter privacy**: Technicians never receive reporter identity fields (no reporter ID, email, name, or account ID) in lists, details, history, searches, or error responses. |
+| **ADMIN** | Seeded initially via secure CLI command. Can review, approve, prioritize, assign, reassign, verify, and close requests; manage reference data; manage user accounts; inspect audit logs. | Full administrative visibility, including requester identity and complete audit histories. |
+
+---
 
 ## Project Structure
 
 ```text
 CampuFix/
-├── frontend/       # React + TypeScript + Vite + Tailwind CSS + React Router
-├── backend/        # Node.js + Express + TypeScript + Zod + Vitest
-├── shared/         # API contracts, OpenAPI specs, documentation
+├── frontend/               # React client (Vite, Tailwind, React Router)
+│   ├── src/
+│   │   ├── components/     # UI components (Layout, ProtectedRoute, etc.)
+│   │   ├── features/auth/  # AuthContext and session management
+│   │   ├── lib/            # API client and Supabase client
+│   │   └── pages/          # Status, Login, Register, Profile, NotFound
+├── backend/                # Express REST API (TypeScript, Prisma, Zod)
+│   ├── prisma/             # Schema definitions, migrations, and seed scripts
+│   ├── src/
+│   │   ├── config/         # Environment, Prisma, and Supabase client configs
+│   │   ├── middleware/     # Auth, role authorization, rate limiting, request logging, error handling
+│   │   ├── modules/        # Modular domains (auth, users, invitations, email, audit, maintenance-requests)
+│   │   └── scripts/        # Administrative CLI scripts (seed-admin)
+│   └── tests/              # Automated Vitest integration test suites
+├── shared/                 # Shared contracts (API_CONTRACT.md, openapi.yaml, DATABASE_OVERVIEW.md)
 ├── .gitignore
 └── README.md
 ```
 
-## Technologies
-
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, React Router v7
-- **Backend**: Node.js, Express, TypeScript, Prisma ORM, Zod, Vitest, Supertest
-- **Database & Services**: Supabase (PostgreSQL, Supabase Auth)
-- **Version Control**: Git & GitHub
+---
 
 ## Requirements
 
-Install the following before starting:
+- **Node.js**: v20+ LTS recommended
+- **npm**: v9+
+- **Git**
+- **Supabase Account**: A Supabase project with PostgreSQL and Auth enabled
 
-- Node.js (v20+ LTS recommended)
-- npm
-- Git
+---
 
 ## Getting Started
 
@@ -41,77 +71,148 @@ cd CampuFix
 
 ### 2. Install Dependencies
 
-Install frontend dependencies:
+Install backend dependencies:
 ```bash
-cd frontend
+cd backend
 npm install
 ```
 
-Install backend dependencies:
+Install frontend dependencies:
 ```bash
-cd ../backend
+cd ../frontend
 npm install
 ```
 
 ### 3. Environment Configuration
 
-- **Backend**: Copy `backend/.env.example` to `backend/.env` and adjust if needed:
-  ```bash
-  cp backend/.env.example backend/.env
-  ```
-- **Frontend**: Copy `frontend/.env.example` to `frontend/.env` if customizing the API base URL:
-  ```bash
-  cp frontend/.env.example frontend/.env
-  ```
+#### Backend (`backend/.env`):
+Copy `backend/.env.example` to `backend/.env`:
+```bash
+cp backend/.env.example backend/.env
+```
+Fill in the required values:
+- `DATABASE_URL`: Transaction pooler connection string (port 6543) for runtime queries.
+- `DIRECT_URL`: Direct session connection string (port 5432) for Prisma migrations.
+- `SUPABASE_URL` & `SUPABASE_ANON_KEY`: Supabase project URL and anon public key.
+- `SUPABASE_SERVICE_ROLE_KEY`: Service role key (used for server-side auth administration and seed).
+- `ADMIN_SEED_SECRET`: Random secret string (>= 16 chars) required for the initial admin seed command.
+- `APP_BASE_URL`: Frontend URL (default `http://localhost:5173`).
+- `SMTP_*`: (Optional) Free SMTP credentials (e.g. Gmail app password) for sending technician invitation emails.
 
-*Never commit or upload `.env` files.*
+#### Frontend (`frontend/.env`):
+Copy `frontend/.env.example` to `frontend/.env`:
+```bash
+cp frontend/.env.example frontend/.env
+```
+Fill in:
+- `VITE_API_BASE_URL`: Backend API URL (default `http://localhost:5000`).
+- `VITE_SUPABASE_URL`: Supabase project URL.
+- `VITE_SUPABASE_ANON_KEY`: Supabase anon public key.
 
-### 4. Database Setup (Prisma & Supabase)
+*Never commit `.env` files or expose service-role keys to the frontend.*
 
-Once `backend/.env` is configured with your Supabase `DATABASE_URL` and `DIRECT_URL`:
+---
 
+### 4. Database Setup & Migrations
+
+Deploy database migrations and generate the Prisma client:
 ```bash
 cd backend
-# Deploy initial migrations
+npm run prisma:generate
 npm run prisma:deploy
-
-# Seed initial campuses and categories
-npm run prisma:seed
 ```
 
-### 5. Running the Project
+---
 
-Start the backend:
+### 5. Seeding the Initial Administrator
+
+Administrative accounts cannot be created via public registration. To create the first administrator safely:
+
+1. Configure `ADMIN_SEED_SECRET`, `ADMIN_SEED_EMAIL`, and `ADMIN_SEED_PASSWORD` in `backend/.env`.
+2. Run the secure seed script:
+```bash
+cd backend
+npm run seed:admin -- --confirm <YOUR_ADMIN_SEED_SECRET>
+```
+The command verifies matching confirmation, creates the admin profile idempotently if none exists, and never prints secrets. Remove `ADMIN_SEED_PASSWORD` from `.env` afterwards.
+
+---
+
+### 6. Running Development Servers
+
+Start the Express backend (`http://localhost:5000`):
 ```bash
 cd backend
 npm run dev
 ```
 
-Start the frontend in another terminal:
+In another terminal, start the Vite frontend (`http://localhost:5173`):
 ```bash
 cd frontend
 npm run dev
 ```
 
-The frontend will run at `http://localhost:5173` and communicate with the backend at `http://localhost:5000`.
+---
 
-### 6. Running Tests and Checks
+## Testing & Quality Checks
 
-**Backend:**
-- Tests: `npm run test` (Vitest + Supertest)
-- Typecheck: `npm run typecheck`
-- Build: `npm run build`
+### Backend:
+```bash
+cd backend
+npm run typecheck    # TypeScript strict check (tsc --noEmit)
+npm test             # Vitest test suite (50 automated tests across 5 test suites)
+npm run build        # Production build
+```
 
-**Frontend:**
-- Typecheck: `npm run typecheck`
-- Lint: `npm run lint`
-- Build: `npm run build`
-
-## Project Status
-
-- **Phase 1 (P01 — Project Foundation)**: Complete. Express backend initialized with health check, centralized error handling, request logging, Zod, Vitest/Supertest. React frontend initialized with Tailwind CSS, React Router, API client, and system status page.
-- **Phase 2 (P02 — Supabase and Database)**: Complete. Supabase PostgreSQL connection established with Prisma ORM (v6.19.2), all 10 domain models defined, reproducible migrations deployed, initial campuses and categories seeded, safe database health check endpoint (`/api/v1/health/db`), and 100% automated test coverage.
+### Frontend:
+```bash
+cd frontend
+npm run lint         # ESLint check
+npm run build        # Production client build (tsc -b && vite build)
+```
 
 ---
 
-**CampuFix — Campus Maintenance Management System**
+## Key Implemented API Endpoints (`/api/v1`)
+
+- **Health Checks**:
+  - `GET /api/v1/health` — Service health and uptime
+  - `GET /api/v1/health/db` — PostgreSQL connectivity check
+- **Authentication & Lifecycle**:
+  - `POST /api/v1/auth/register` — Public registration (strictly creates `STUDENT_STAFF`)
+  - `POST /api/v1/auth/login` — Sign in and return Supabase session + trusted CampuFix profile
+  - `POST /api/v1/auth/forgot-password` — Generic password recovery (prevents account enumeration)
+  - `GET /api/v1/auth/invitations/validate?token=...` — Validate invitation token
+  - `POST /api/v1/auth/invitations/accept` — Invitee sets password and activates `TECHNICIAN` account
+  - `POST /api/v1/admin/invitations` — Admin invites technician (token hash stored, raw token never saved)
+  - `GET /api/v1/auth/me` — Authenticated profile verification via Supabase JWT
+- **User Management**:
+  - `GET /api/v1/users/me` — Current user profile
+  - `PATCH /api/v1/users/me` — Update display name (role escalation rejected)
+  - `GET /api/v1/users` — Admin-only paginated user listing
+  - `GET /api/v1/users/:userId` — Fetch user profile (own account or admin)
+  - `PATCH /api/v1/users/:userId/status` — Admin-only account suspension/activation
+- **Audit & Governance**:
+  - `GET /api/v1/admin/audit-logs` — Admin-only audit logs (with automatic secret scrubbing)
+- **Maintenance Requests (Authorized Reads & Privacy DTOs)**:
+  - `GET /api/v1/requests` — List accessible requests (role-filtered; technicians only see assigned work)
+  - `GET /api/v1/requests/:requestId` — Role-specific request detail (reporter identity omitted for technicians)
+  - `GET /api/v1/requests/:requestId/status-history` — Status transition history (safe DTOs for technicians)
+  - `GET /api/v1/requests/:requestId/assignment-history` — Assignment history (safe DTOs for technicians)
+
+---
+
+## Implementation Progress
+
+| Phase | Name | Status | Summary |
+|---|---|---|---|
+| **P01** | Project Foundation | **COMPLETE** | Express backend, Vite React client, health check, CORS, error handling. |
+| **P02** | Supabase & Database | **COMPLETE** | Prisma schema, 10 domain models, migrations, DB health check. |
+| **P03** | Authentication Foundation | **COMPLETE** | Supabase Auth integration, registration, login, JWT verification, session persistence. |
+| **P04** | Email & Account Lifecycle | **COMPLETE** | Technician invitations, password recovery, SMTP mailer, secure admin seed CLI. |
+| **P05** | Authorization & Security | **COMPLETE** | Role-based middleware, account suspension, audit logging, request ownership, reporter privacy isolation, rate limiting. |
+| **P06** | Reference Data | *Next Phase* | Campus, block, floor, room, and category management & initial seed. |
+| **P07** | Maintenance Requests | *Planned* | Request creation, student/staff listing, eligible request cancellation. |
+| **P08** | Request Workflow | *Planned* | Review, approve, reject, priority, assignment, in-progress, resolve, close. |
+| **P09** | Frontend API Integration | *Planned* | Connect UI views to backend endpoints, retire temporary mocks. |
+| **P10** | E2E Verification & Demo | *Planned* | Comprehensive multi-role verification and local demo workflow. |

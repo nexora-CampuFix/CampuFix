@@ -7,6 +7,7 @@ import { StatusPage } from "./pages/StatusPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { ReferenceDataPage } from "./pages/ReferenceDataPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
 export const App: React.FC = () => {
@@ -23,6 +24,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute>
                   <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="reference-data"
+              element={
+                <ProtectedRoute>
+                  <ReferenceDataPage />
                 </ProtectedRoute>
               }
             />

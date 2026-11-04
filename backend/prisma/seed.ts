@@ -5,7 +5,7 @@ const prisma = new PrismaClient();
 async function main() {
   console.log("Starting CampuFix database seed...");
 
-  // 1. Campuses
+  // 1. Initial Campuses (P06: Engineering Faculty Campus and Main Campus only; do not invent blocks/floors/rooms)
   const engineeringCampus = await prisma.campus.upsert({
     where: { code: "ENG" },
     update: { name: "Engineering Faculty Campus", isActive: true },
@@ -28,88 +28,41 @@ async function main() {
 
   console.log(`Campuses seeded: ${engineeringCampus.name}, ${mainCampus.name}`);
 
-  // 2. Blocks, Floors, Rooms for Engineering Faculty Campus
-  const blockA = await prisma.block.upsert({
+  // Remove any unreferenced placeholder blocks invented before P06
+  await prisma.block.deleteMany({
     where: {
-      campusId_name: {
-        campusId: engineeringCampus.id,
-        name: "Block A"
-      }
-    },
-    update: { isActive: true },
-    create: {
       campusId: engineeringCampus.id,
       name: "Block A",
-      isActive: true
+      requests: { none: {} }
     }
   });
 
-  const floor1 = await prisma.floor.upsert({
-    where: {
-      blockId_name: {
-        blockId: blockA.id,
-        name: "Floor 1"
-      }
-    },
-    update: { isActive: true },
-    create: {
-      blockId: blockA.id,
-      name: "Floor 1",
-      isActive: true
-    }
-  });
-
-  await prisma.room.upsert({
-    where: {
-      floorId_name: {
-        floorId: floor1.id,
-        name: "Room 101"
-      }
-    },
-    update: { isActive: true },
-    create: {
-      floorId: floor1.id,
-      name: "Room 101",
-      isActive: true
-    }
-  });
-
-  await prisma.room.upsert({
-    where: {
-      floorId_name: {
-        floorId: floor1.id,
-        name: "Computer Lab 1"
-      }
-    },
-    update: { isActive: true },
-    create: {
-      floorId: floor1.id,
-      name: "Computer Lab 1",
-      isActive: true
-    }
-  });
-
-  // 3. Maintenance Categories
+  // 2. Maintenance Categories
   const categories = [
     {
       name: "Electrical",
-      description: "Lighting, electrical outlets, wiring, power supply, and electrical fixtures."
+      description:
+        "Lighting, electrical outlets, wiring, power supply, and electrical fixtures."
     },
     {
       name: "Plumbing",
-      description: "Water leaks, faucets, sinks, toilets, drainage, and water supply issues."
+      description:
+        "Water leaks, faucets, sinks, toilets, drainage, and water supply issues."
     },
     {
       name: "HVAC",
-      description: "Heating, ventilation, air conditioning units, and climate control."
+      description:
+        "Heating, ventilation, air conditioning units, and climate control."
     },
     {
       name: "Furniture & Fixtures",
-      description: "Desks, chairs, whiteboards, door locks, hinges, and room furnishings."
+      description:
+        "Desks, chairs, whiteboards, door locks, hinges, and room furnishings."
     },
     {
       name: "General Maintenance",
-      description: "Painting, flooring, windows, pest control, and structural upkeep."
+      description:
+        "Painting, flooring, windows, pest control, and structural upkeep."
     }
   ];
 
@@ -137,4 +90,3 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
-

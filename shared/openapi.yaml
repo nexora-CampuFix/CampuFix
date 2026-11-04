@@ -340,17 +340,266 @@ paths:
         "409": { description: EMAIL_ALREADY_EXISTS }
   /campuses:
     get:
-      summary: List active campuses
+      summary: List campuses (active only for non-admins; optional includeInactive=true for ADMIN)
+      parameters:
+        - { name: includeInactive, in: query, required: false, schema: { type: boolean } }
       responses:
-        "200":
-          description: Campus list
+        "200": { description: Campus list }
+        "401": { description: Unauthorized }
+    post:
+      summary: Create a campus (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, code]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                code: { type: string, minLength: 2, maxLength: 20 }
+                isActive: { type: boolean }
+      responses:
+        "201": { description: Campus created }
+        "400": { description: Validation error }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+        "409": { description: Campus already exists }
+
+  /campuses/{campusId}:
+    parameters:
+      - { name: campusId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Get campus by ID
+      responses:
+        "200": { description: Campus details }
+        "404": { description: Campus not found }
+    patch:
+      summary: Update a campus (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                code: { type: string, minLength: 2, maxLength: 20 }
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Updated campus }
+        "403": { description: Forbidden }
+        "404": { description: Campus not found }
+        "409": { description: Campus already exists }
+
+  /campuses/{campusId}/blocks:
+    parameters:
+      - { name: campusId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: List blocks in a campus
+      responses:
+        "200": { description: Block list }
+        "404": { description: Campus not found }
+    post:
+      summary: Create a block in a campus (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "201": { description: Block created }
+        "403": { description: Forbidden }
+        "409": { description: Block already exists }
+
+  /blocks/{blockId}:
+    parameters:
+      - { name: blockId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Update a block (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Updated block }
+        "400": { description: Invalid location hierarchy or validation error }
+        "403": { description: Forbidden }
+        "404": { description: Block not found }
+
+  /blocks/{blockId}/floors:
+    parameters:
+      - { name: blockId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: List floors in a block
+      responses:
+        "200": { description: Floor list }
+        "404": { description: Block not found }
+    post:
+      summary: Create a floor in a block (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "201": { description: Floor created }
+        "403": { description: Forbidden }
+        "409": { description: Floor already exists }
+
+  /floors/{floorId}:
+    parameters:
+      - { name: floorId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Update a floor (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Updated floor }
+        "400": { description: Invalid location hierarchy or validation error }
+        "403": { description: Forbidden }
+        "404": { description: Floor not found }
+
+  /floors/{floorId}/rooms:
+    parameters:
+      - { name: floorId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: List rooms on a floor
+      responses:
+        "200": { description: Room list }
+        "404": { description: Floor not found }
+    post:
+      summary: Create a room on a floor (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "201": { description: Room created }
+        "403": { description: Forbidden }
+        "409": { description: Room already exists }
+
+  /rooms/{roomId}:
+    parameters:
+      - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Update a room (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Updated room }
+        "400": { description: Invalid location hierarchy or validation error }
+        "403": { description: Forbidden }
+        "404": { description: Room not found }
 
   /categories:
     get:
-      summary: List active maintenance categories
+      summary: List maintenance categories
+      parameters:
+        - { name: includeInactive, in: query, required: false, schema: { type: boolean } }
       responses:
         "200":
           description: Category list
+        "401":
+          description: Unauthorized
+    post:
+      summary: Create a maintenance category (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                description: { type: string, maxLength: 500, nullable: true }
+                isActive: { type: boolean }
+      responses:
+        "201": { description: Category created }
+        "403": { description: Forbidden }
+        "409": { description: Category already exists }
+
+  /categories/{categoryId}:
+    parameters:
+      - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Get maintenance category by ID
+      responses:
+        "200": { description: Category details }
+        "404": { description: Category not found }
+    patch:
+      summary: Update a maintenance category (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                description: { type: string, maxLength: 500, nullable: true }
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Updated category }
+        "403": { description: Forbidden }
+        "404": { description: Category not found }
+
+  /locations/validate:
+    post:
+      summary: Validate a location hierarchy selection (Campus -> Block -> Floor -> Room + common area details)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [campusId]
+              properties:
+                campusId: { type: string, format: uuid }
+                blockId: { type: string, format: uuid, nullable: true }
+                floorId: { type: string, format: uuid, nullable: true }
+                roomId: { type: string, format: uuid, nullable: true }
+                additionalLocationDetails: { type: string, maxLength: 500, nullable: true }
+      responses:
+        "200": { description: Valid location hierarchy }
+        "400": { description: INVALID_LOCATION_HIERARCHY }
+        "401": { description: Unauthorized }
 
   /requests:
     get:
