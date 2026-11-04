@@ -13,6 +13,14 @@ import type {
   Room,
   ValidatedLocationHierarchy
 } from "../types/reference-data";
+import type {
+  CreateMaintenanceRequestPayload,
+  ListMaintenanceRequestsParams,
+  MaintenanceRequestItem,
+  PaginatedMaintenanceRequests,
+  PaginationMeta,
+  StatusHistoryEntry
+} from "../types/maintenance-request";
 
 export interface HealthResponse {
   status: string;
@@ -367,3 +375,105 @@ export async function updateCategoryRecord(
   );
   return data.category;
 }
+
+// ============================================================================
+// Maintenance Requests API (P07)
+// ============================================================================
+
+export async function fetchMaintenanceRequests(
+  params: ListMaintenanceRequestsParams = {}
+): Promise<PaginatedMaintenanceRequests> {
+  const token = await getAccessToken();
+  const searchParams = new URLSearchParams();
+
+  if (params.status) searchParams.set("status", params.status);
+  if (params.priority) searchParams.set("priority", params.priority);
+  if (params.campusId) searchParams.set("campusId", params.campusId);
+  if (params.categoryId) searchParams.set("categoryId", params.categoryId);
+  if (params.search && params.search.trim()) {
+    searchParams.set("search", params.search.trim());
+  }
+  if (params.page) searchParams.set("page", String(params.page));
+  if (params.limit) searchParams.set("limit", String(params.limit));
+
+  const queryString = searchParams.toString();
+  const url = `${API_BASE_URL}/api/v1/requests${
+    queryString ? `?${queryString}` : ""
+  }`;
+
+  const headers = new Headers({ Accept: "application/json" });
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const json = (await response.json()) as {
+    data: { requests: MaintenanceRequestItem[] };
+    meta: PaginationMeta;
+  };
+
+  return {
+    requests: json.data.requests,
+    meta: json.meta
+  };
+}
+
+export async function createMaintenanceRequest(
+  payload: CreateMaintenanceRequestPayload
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    "/api/v1/requests",
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+  return data.request;
+}
+
+export async function fetchMaintenanceRequestById(
+  requestId: string
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}`,
+    {
+      method: "GET"
+    }
+  );
+  return data.request;
+}
+
+export async function cancelMaintenanceRequest(
+  requestId: string,
+  note?: string | null
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/cancel`,
+    {
+      method: "POST",
+      body: JSON.stringify(note ? { note } : {})
+    }
+  );
+  return data.request;
+}
+
+export async function fetchMaintenanceRequestStatusHistory(
+  requestId: string
+): Promise<StatusHistoryEntry[]> {
+  const data = await apiRequest<{ statusHistory: StatusHistoryEntry[] }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/status-history`,
+    {
+      method: "GET"
+    }
+  );
+  return data.statusHistory;
+}
+

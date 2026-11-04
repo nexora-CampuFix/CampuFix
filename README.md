@@ -33,17 +33,20 @@ CampuFix/
 ├── frontend/               # React client (Vite, Tailwind, React Router)
 │   ├── src/
 │   │   ├── components/     # UI components (Layout, ProtectedRoute, etc.)
-│   │   ├── features/auth/  # AuthContext and session management
-│   │   ├── lib/            # API client and Supabase client
-│   │   └── pages/          # Status, Login, Register, Profile, NotFound
+│   │   ├── features/
+│   │   │   ├── auth/       # AuthContext and session management
+│   │   │   └── reference-data/ # LocationSelector and AdminReferenceDataPage
+│   │   ├── lib/            # Centralized API client and Supabase client
+│   │   ├── pages/          # Status, Login, Register, Profile, Locations, Requests, NotFound
+│   │   └── types/          # Shared frontend TypeScript definitions
 ├── backend/                # Express REST API (TypeScript, Prisma, Zod)
 │   ├── prisma/             # Schema definitions, migrations, and seed scripts
 │   ├── src/
 │   │   ├── config/         # Environment, Prisma, and Supabase client configs
 │   │   ├── middleware/     # Auth, role authorization, rate limiting, request logging, error handling
-│   │   ├── modules/        # Modular domains (auth, users, invitations, email, audit, maintenance-requests)
+│   │   ├── modules/        # Modular domains (auth, users, invitations, email, audit, reference-data, maintenance-requests)
 │   │   └── scripts/        # Administrative CLI scripts (seed-admin)
-│   └── tests/              # Automated Vitest integration test suites
+│   └── tests/              # Automated Vitest integration test suites (8 suites, 78 tests)
 ├── shared/                 # Shared contracts (API_CONTRACT.md, openapi.yaml, DATABASE_OVERVIEW.md)
 ├── .gitignore
 └── README.md
@@ -113,13 +116,14 @@ Fill in:
 
 ---
 
-### 4. Database Setup & Migrations
+### 4. Database Setup, Migrations & Initial Reference Data Seed
 
-Deploy database migrations and generate the Prisma client:
+Deploy database migrations, generate the Prisma client, and seed the two initial campuses (`Engineering Faculty Campus` and `Main Campus`):
 ```bash
 cd backend
 npm run prisma:generate
 npm run prisma:deploy
+npm run prisma:seed
 ```
 
 ---
@@ -160,7 +164,7 @@ npm run dev
 ```bash
 cd backend
 npm run typecheck    # TypeScript strict check (tsc --noEmit)
-npm test             # Vitest test suite (50 automated tests across 5 test suites)
+npm test             # Vitest test suite (78 automated tests across 8 test suites)
 npm run build        # Production build
 ```
 
@@ -194,11 +198,30 @@ npm run build        # Production client build (tsc -b && vite build)
   - `PATCH /api/v1/users/:userId/status` — Admin-only account suspension/activation
 - **Audit & Governance**:
   - `GET /api/v1/admin/audit-logs` — Admin-only audit logs (with automatic secret scrubbing)
-- **Maintenance Requests (Authorized Reads & Privacy DTOs)**:
-  - `GET /api/v1/requests` — List accessible requests (role-filtered; technicians only see assigned work)
+- **Campuses & Reference Data**:
+  - `GET /api/v1/campuses`, `GET /api/v1/campuses/:campusId`, `POST /api/v1/campuses`, `PATCH /api/v1/campuses/:campusId` — Campus lookup and admin management (`Engineering Faculty Campus` and `Main Campus` seeded initially)
+  - `GET /api/v1/campuses/:campusId/blocks`, `POST /api/v1/campuses/:campusId/blocks`, `PATCH /api/v1/blocks/:blockId` — Block hierarchy lookup and admin management
+  - `GET /api/v1/blocks/:blockId/floors`, `POST /api/v1/blocks/:blockId/floors`, `PATCH /api/v1/floors/:floorId` — Floor hierarchy lookup and admin management
+  - `GET /api/v1/floors/:floorId/rooms`, `POST /api/v1/floors/:floorId/rooms`, `PATCH /api/v1/rooms/:roomId` — Room/classroom hierarchy lookup and admin management
+  - `GET /api/v1/categories`, `GET /api/v1/categories/:categoryId`, `POST /api/v1/categories`, `PATCH /api/v1/categories/:categoryId` — Maintenance category lookup and admin management
+  - `POST /api/v1/locations/validate` — Validates `Campus → Block (optional) → Floor (optional) → Room (optional)` hierarchy and common area details
+- **Maintenance Requests**:
+  - `POST /api/v1/requests` — Submit a maintenance request (`STUDENT_STAFF` only; `requesterId` strictly derived from authenticated user; records initial `SUBMITTED` status history)
+  - `GET /api/v1/requests` — Paginated, filterable request listing (own requests for `STUDENT_STAFF`, all requests with reporter identity for `ADMIN`, assigned requests with privacy-safe DTOs for `TECHNICIAN`)
   - `GET /api/v1/requests/:requestId` — Role-specific request detail (reporter identity omitted for technicians)
-  - `GET /api/v1/requests/:requestId/status-history` — Status transition history (safe DTOs for technicians)
-  - `GET /api/v1/requests/:requestId/assignment-history` — Assignment history (safe DTOs for technicians)
+  - `POST /api/v1/requests/:requestId/cancel` — Eligible owner cancellation before work begins (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED` → `CANCELLED`)
+  - `GET /api/v1/requests/:requestId/status-history` — Status transition history (privacy-safe DTOs for technicians and students)
+  - `GET /api/v1/requests/:requestId/assignment-history` — Technician assignment and reassignment history
+- **Administrative & Technician Request Workflow**:
+  - `POST /api/v1/requests/:requestId/review` — Admin moves request from `SUBMITTED` to `UNDER_REVIEW`
+  - `POST /api/v1/requests/:requestId/approve` — Admin approves request from `UNDER_REVIEW` to `APPROVED`
+  - `POST /api/v1/requests/:requestId/reject` — Admin rejects request from `SUBMITTED` or `UNDER_REVIEW` to `REJECTED`
+  - `PATCH /api/v1/requests/:requestId/priority` — Admin sets priority (`LOW`, `MEDIUM`, `HIGH`, `URGENT`) on active requests
+  - `POST /api/v1/requests/:requestId/assign` — Admin assigns an active technician (`APPROVED` → `ASSIGNED`)
+  - `POST /api/v1/requests/:requestId/reassign` — Admin reassigns an active technician (`ASSIGNED` or `IN_PROGRESS` → `ASSIGNED`; enforces single active assignment)
+  - `POST /api/v1/requests/:requestId/start` — Assigned technician starts work (`ASSIGNED` → `IN_PROGRESS`)
+  - `POST /api/v1/requests/:requestId/resolve` — Assigned technician records resolution notes and marks work resolved (`IN_PROGRESS` → `RESOLVED`)
+  - `POST /api/v1/requests/:requestId/close` — Admin verifies resolved work and closes request (`RESOLVED` → `CLOSED`)
 
 ---
 
@@ -211,8 +234,8 @@ npm run build        # Production client build (tsc -b && vite build)
 | **P03** | Authentication Foundation | **COMPLETE** | Supabase Auth integration, registration, login, JWT verification, session persistence. |
 | **P04** | Email & Account Lifecycle | **COMPLETE** | Technician invitations, password recovery, SMTP mailer, secure admin seed CLI. |
 | **P05** | Authorization & Security | **COMPLETE** | Role-based middleware, account suspension, audit logging, request ownership, reporter privacy isolation, rate limiting. |
-| **P06** | Reference Data | *Next Phase* | Campus, block, floor, room, and category management & initial seed. |
-| **P07** | Maintenance Requests | *Planned* | Request creation, student/staff listing, eligible request cancellation. |
-| **P08** | Request Workflow | *Planned* | Review, approve, reject, priority, assignment, in-progress, resolve, close. |
-| **P09** | Frontend API Integration | *Planned* | Connect UI views to backend endpoints, retire temporary mocks. |
+| **P06** | Reference Data | **COMPLETE** | Campus (`ENG`, `MAIN`), block, floor, room, and category management, hierarchy validation, and location selector UI. |
+| **P07** | Maintenance Requests | **COMPLETE** | Request creation, role-scoped retrieval & DTOs, filtering, pagination, initial status history, and eligible owner cancellation. |
+| **P08** | Request Workflow | **COMPLETE** | Administrative and technician workflow transitions (`review`, `approve`, `reject`, `priority`, `assign`, `reassign`, `start`, `resolve`, `close`) with full status and assignment history preservation. |
+| **P09** | Frontend API Integration | *Next Phase* | Connect all role-specific workflow screens and actions to backend endpoints, retire temporary mocks. |
 | **P10** | E2E Verification & Demo | *Planned* | Comprehensive multi-role verification and local demo workflow. |
