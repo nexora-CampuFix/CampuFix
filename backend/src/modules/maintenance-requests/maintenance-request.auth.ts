@@ -32,6 +32,22 @@ export function assertCanCreateRequest(actor: UserProfile): void {
 }
 
 /**
+ * Enforces that only an active ADMIN user can perform administrative workflow actions
+ * (review, approve, reject, set priority, assign, reassign, close).
+ */
+export function assertAdminWorkflowAccess(actor: UserProfile): void {
+  assertActiveActor(actor);
+
+  if (actor.role !== UserRole.ADMIN) {
+    throw new AppError(
+      "Only administrators can perform this workflow action",
+      403,
+      "FORBIDDEN"
+    );
+  }
+}
+
+/**
  * Enforces that a STUDENT_STAFF user owns the given maintenance request
  * (or that the caller is an ADMIN when allowAdmin is true).
  */

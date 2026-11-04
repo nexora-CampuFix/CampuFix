@@ -4,9 +4,9 @@
 
 Status: IN PROGRESS
 
-Current phase: P08 — Request Workflow
+Current phase: P09 — Frontend API Integration
 
-Last completed phase: P07 — Maintenance Requests
+Last completed phase: P08 — Request Workflow
 
 Last verified commit: Pending
 
@@ -21,7 +21,7 @@ Last verified commit: Pending
 | P05 | Authorization and Security | COMPLETE |
 | P06 | Reference Data | COMPLETE |
 | P07 | Maintenance Requests | COMPLETE |
-| P08 | Request Workflow | NOT STARTED |
+| P08 | Request Workflow | COMPLETE |
 | P09 | Frontend API Integration | NOT STARTED |
 | P10 | End-to-End Verification | NOT STARTED |
 
@@ -42,53 +42,52 @@ Record actual test results, including manual functional tests.
 ## Latest Checkpoint
 
 Date: 2026-11-04
-Current phase: P08 — Request Workflow (NOT STARTED)
-Last completed phase: P07 — Maintenance Requests
+Current phase: P09 — Frontend API Integration (NOT STARTED)
+Last completed phase: P08 — Request Workflow
 Commit: Pending
-Implemented (P07):
-- Maintenance requests backend module (`backend/src/modules/maintenance-requests/`):
-  - Request validation schemas (`maintenance-request.schema.ts`):
-    - `createMaintenanceRequestSchema`: validates required trimmed `title` (1–200 chars), `description` (1–2000 chars), `categoryId` (UUID), `campusId` (UUID), optional/nullable `blockId`, `floorId`, `roomId` (UUIDs), and `additionalLocationDetails` (≤500 chars), while stripping any untrusted browser identity or workflow fields (`requesterId`, `requester`, `status`, `priority`, `assignedTechnicianId`).
-    - `cancelMaintenanceRequestSchema`: validates optional cancellation `note` (≤500 chars).
-    - `listRequestsQuerySchema`: validates `status`, `priority`, `campusId`, `blockId`, `floorId`, `roomId`, `categoryId`, `requesterId` (ADMIN only), `assignedTechnicianId` (ADMIN only), `search`, `page`, and `limit`.
-  - Request authorization (`maintenance-request.auth.ts`):
-    - `assertCanCreateRequest`: enforces that only an active `STUDENT_STAFF` user can submit a maintenance request (`403 FORBIDDEN` for `ADMIN` and `TECHNICIAN`).
-    - `assertRequestOwnership`, `assertTechnicianAssignment`, `assertRequestReadAccess`, `buildRequestAccessWhere`.
-  - Request creation (`createMaintenanceRequest` & `POST /api/v1/requests`):
-    - Strictly derives `requesterId` from the authenticated user profile (`actor.id`).
-    - Validates active `MaintenanceCategory` (`400 INVALID_CATEGORY`) and active location hierarchy (`Campus → Block → Floor → Room` via `validateLocationHierarchy`, `400 INVALID_LOCATION_HIERARCHY`).
-    - Atomically creates the `MaintenanceRequest` (`status: SUBMITTED`, `priority: null`, `assignedTechnicianId: null`) and initial `RequestStatusHistory` (`previousStatus: null`, `newStatus: SUBMITTED`), and records an `AuditLog` (`REQUEST_CREATED`).
-  - Request retrieval, filtering & pagination (`listAccessibleRequests` & `GET /api/v1/requests`, `getAccessibleRequestById` & `GET /api/v1/requests/:requestId`):
-    - Enforces role-based scoping (`STUDENT_STAFF` own requests only, `ADMIN` all requests with reporter identity, `TECHNICIAN` assigned requests only with technician-safe DTOs), filtering across location/status/priority/category/search, and deterministic pagination (`orderBy: [{ createdAt: "desc" }, { id: "desc" }]`).
-  - Eligible request cancellation (`cancelMaintenanceRequest` & `POST /api/v1/requests/:requestId/cancel`):
-    - Enforces request ownership (`STUDENT_STAFF` owner only; `403 FORBIDDEN` for other students, technicians, or admins).
-    - Restricts cancellation to eligible pre-work statuses (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`) and rejects non-cancellable statuses (`IN_PROGRESS`, `RESOLVED`, `CLOSED`, `REJECTED`, `CANCELLED`) with `400 INVALID_STATUS_TRANSITION`.
-    - Atomically transitions status to `CANCELLED`, creates a `RequestStatusHistory` record (`previousStatus → CANCELLED`), and records an `AuditLog` (`REQUEST_CANCELLED`).
-- Frontend maintenance requests interface (`frontend/src/types/maintenance-request.ts`, `frontend/src/lib/api.ts`, `frontend/src/pages/RequestsPage.tsx`, `frontend/src/App.tsx`, `frontend/src/components/Layout.tsx`, `frontend/src/pages/StatusPage.tsx`):
-  - Connected `/requests` screen supporting request submission (for `STUDENT_STAFF` using `LocationSelector`), role-scoped request listing with filters/search/pagination, detail & status history inspection, and native `<dialog>` confirmation for eligible request cancellation.
+Implemented (P08):
+- Administrative and technician request workflow in `backend/src/modules/maintenance-requests/`:
+  - Workflow authorization (`maintenance-request.auth.ts` & `maintenance-request.service.ts`):
+    - `assertAdminWorkflowAccess`: enforces that only an active `ADMIN` user can perform administrative workflow operations (`review`, `approve`, `reject`, `priority`, `assign`, `reassign`, `close`; `403 FORBIDDEN` for `STUDENT_STAFF` and `TECHNICIAN`).
+    - `assertAssignedTechnicianForRequest` & `assertTechnicianAssignment`: enforces that only an active `TECHNICIAN` who is the currently assigned technician (`assignedTechnicianId === actor.id`) can start or resolve work (`403 FORBIDDEN` for `ADMIN`, `STUDENT_STAFF`, and unassigned technicians).
+  - Workflow validation schemas (`maintenance-request.schema.ts`):
+    - `reviewMaintenanceRequestSchema`, `approveMaintenanceRequestSchema`, `rejectMaintenanceRequestSchema`, `updateRequestPrioritySchema`, `assignTechnicianSchema`, `reassignTechnicianSchema`, `startMaintenanceWorkSchema`, `resolveMaintenanceRequestSchema`, `closeMaintenanceRequestSchema`.
+    - Strips any untrusted client `status`, `requesterId`, `assignedTechnicianId`, `resolvedAt`, or `closedAt` fields from request bodies.
+  - Administrative workflow transitions (`maintenance-request.service.ts`, `maintenance-request.controller.ts`, `maintenance-request.routes.ts`):
+    - `POST /api/v1/requests/:requestId/review` (`reviewMaintenanceRequest`): transitions `SUBMITTED → UNDER_REVIEW`, appends `RequestStatusHistory`, and logs `REQUEST_REVIEWED`.
+    - `POST /api/v1/requests/:requestId/approve` (`approveMaintenanceRequest`): transitions `UNDER_REVIEW → APPROVED`, appends `RequestStatusHistory`, and logs `REQUEST_APPROVED`.
+    - `POST /api/v1/requests/:requestId/reject` (`rejectMaintenanceRequest`): transitions `SUBMITTED | UNDER_REVIEW → REJECTED`, appends `RequestStatusHistory`, and logs `REQUEST_REJECTED`.
+    - `PATCH /api/v1/requests/:requestId/priority` (`updateMaintenanceRequestPriority`): sets `LOW | MEDIUM | HIGH | URGENT` on active requests (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`, `IN_PROGRESS`), and logs `REQUEST_PRIORITY_UPDATED`.
+    - `POST /api/v1/requests/:requestId/assign` (`assignTechnicianToRequest`): validates that `technicianId` is an active `TECHNICIAN` (`400 INVALID_TECHNICIAN`), transitions `APPROVED → ASSIGNED`, sets `assignedTechnicianId`, appends `AssignmentHistory` (`null → newTechnicianId`) and `RequestStatusHistory` (`APPROVED → ASSIGNED`), and logs `REQUEST_ASSIGNED`.
+    - `POST /api/v1/requests/:requestId/reassign` (`reassignTechnicianForRequest`): validates that `technicianId` is a different active `TECHNICIAN` (`400 INVALID_TECHNICIAN`), replaces `assignedTechnicianId` on `ASSIGNED | IN_PROGRESS` requests so at most one active technician assignment exists per request, transitions status to `ASSIGNED`, appends `AssignmentHistory` (`previousTechnicianId → newTechnicianId`) and `RequestStatusHistory`, and logs `REQUEST_REASSIGNED`.
+    - `POST /api/v1/requests/:requestId/close` (`closeMaintenanceRequest`): verifies resolved work and transitions `RESOLVED → CLOSED`, sets `closedAt`, appends `RequestStatusHistory`, and logs `REQUEST_CLOSED`.
+  - Technician workflow transitions:
+    - `POST /api/v1/requests/:requestId/start` (`startMaintenanceWork`): transitions `ASSIGNED → IN_PROGRESS`, appends `RequestStatusHistory`, logs `REQUEST_WORK_STARTED`, and returns `TechnicianMaintenanceRequestDto` (with zero reporter identity).
+    - `POST /api/v1/requests/:requestId/resolve` (`resolveMaintenanceRequest`): validates required `resolutionNotes` (1–2000 chars), transitions `IN_PROGRESS → RESOLVED` (keeping `closedAt: null` so `RESOLVED` is distinct from `CLOSED`), sets `resolvedAt`, appends `RequestStatusHistory`, logs `REQUEST_RESOLVED`, and returns `TechnicianMaintenanceRequestDto` (with zero reporter identity).
 - Updated documentation: `shared/API_CONTRACT.md`, `shared/openapi.yaml`, `backend/internal/ARCHITECTURE.md`, `backend/internal/IMPLEMENTATION_STATUS.md`.
 
 Automated tests:
-- Backend Vitest: 70/70 passing across 7 test files (`app.test.ts`, `database.test.ts`, `auth.test.ts`, `lifecycle.test.ts`, `authorization.test.ts`, `reference-data.test.ts`, and new `maintenance-requests.test.ts`).
+- Backend Vitest: 78/78 passing across 8 test files (`app.test.ts`, `database.test.ts`, `auth.test.ts`, `lifecycle.test.ts`, `authorization.test.ts`, `reference-data.test.ts`, `maintenance-requests.test.ts`, and new `request-workflow.test.ts`).
 - Backend `npm --prefix backend run typecheck` and `npm --prefix backend run build`: passed.
 - Frontend `npm --prefix frontend run build`: passed.
 
 Manual & functional verification:
-- Verified `POST /api/v1/requests` creates a `MaintenanceRequest` in Supabase PostgreSQL with `status: SUBMITTED`, `requesterId` derived from the authenticated `STUDENT_STAFF` profile, and an initial `RequestStatusHistory` entry (`previousStatus: null, newStatus: SUBMITTED`).
-- Verified optional location levels (campus-only outdoor areas, campus+block+floor common areas without a room, and full room hierarchy) and rejection of missing/whitespace title or description (`400 VALIDATION_ERROR`), invalid/inactive category (`400 INVALID_CATEGORY`), and invalid/inactive/mismatched/skipped location hierarchy (`400 INVALID_LOCATION_HIERARCHY`).
-- Verified role-based listing, filtering (`status`, `priority`, `campusId`, `blockId`, `categoryId`, `search`), and pagination (`page`, `limit`, `total`, `totalPages`) across `STUDENT_STAFF`, `ADMIN`, and `TECHNICIAN`.
-- Verified owner cancellation (`POST /api/v1/requests/:requestId/cancel`) succeeds from `SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, and `ASSIGNED`, records status history and audit log, and is rejected with `400 INVALID_STATUS_TRANSITION` from `IN_PROGRESS`, `RESOLVED`, `CLOSED`, `REJECTED`, and `CANCELLED`.
+- Verified complete valid lifecycle against live Supabase PostgreSQL: `SUBMITTED → UNDER_REVIEW → APPROVED → Priority (LOW/MEDIUM/HIGH/URGENT) → ASSIGNED (tech1) → Reassigned (tech2) → IN_PROGRESS → RESOLVED (with resolutionNotes and resolvedAt, closedAt=null) → CLOSED (by ADMIN with closedAt)`.
+- Verified administrative rejection from both `UNDER_REVIEW` and `SUBMITTED` (`→ REJECTED`) and reassignment from `IN_PROGRESS` (`→ ASSIGNED`).
+- Verified invalid state transitions across all 9 workflow endpoints are rejected with `400 INVALID_STATUS_TRANSITION` and leave database state unchanged.
+- Verified assignment rules: assigning a `STUDENT_STAFF`, `ADMIN`, `SUSPENDED` technician, non-existent UUID, or reassigning to the already-assigned technician is rejected with `400 INVALID_TECHNICIAN`.
+- Verified `status-history` and `assignment-history` endpoints preserve all transitions and reassignments in chronological order.
 
 Security checks:
-- Unauthenticated access to `POST /api/v1/requests`, `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, and `POST /api/v1/requests/:requestId/cancel` is rejected with `401 UNAUTHORIZED`.
-- Spoofed `requesterId`, `requester`, `status`, `priority`, and `assignedTechnicianId` fields in `POST /api/v1/requests` are stripped and ignored; `requesterId` is always derived from the authenticated user.
-- `ADMIN` and `TECHNICIAN` are rejected with `403 FORBIDDEN` when attempting to create or cancel requests.
-- Cross-user request detail and cancellation attempts by another `STUDENT_STAFF` user are rejected with `403 FORBIDDEN`.
-- `TECHNICIAN` can only access assigned requests (`403 FORBIDDEN` on unassigned or other-technician requests) and receives `TechnicianMaintenanceRequestDto` with zero reporter identity fields.
+- Unauthenticated requests to all 9 workflow endpoints (`review`, `approve`, `reject`, `priority`, `assign`, `reassign`, `start`, `resolve`, `close`) are rejected with `401 UNAUTHORIZED`.
+- `STUDENT_STAFF` and `TECHNICIAN` are rejected with `403 FORBIDDEN` on all admin-only workflow endpoints (`review`, `approve`, `reject`, `priority`, `assign`, `reassign`, `close` — including verifying that resolved requests cannot be closed by technicians).
+- `ADMIN`, `STUDENT_STAFF`, and unassigned `TECHNICIAN` (including a previously assigned technician after reassignment) are rejected with `403 FORBIDDEN` on technician-only endpoints (`start`, `resolve`).
+- Spoofed `status` values in workflow request bodies (e.g., `{ status: "CLOSED" }`) are stripped and ignored.
+- Technician responses on `start` and `resolve` return `TechnicianMaintenanceRequestDto` with zero reporter identity fields or values.
 
 Known issues / limitations:
 - SMTP and Supabase redirect URL notes from P04 remain unchanged (Gmail free tier ~500/day limit; `EMAIL_VERIFICATION_REQUIRED=false` by default per DECISIONS.md).
-- Administrative and technician workflow transitions (`review`, `approve`, `reject`, `priority`, `assign`, `reassign`, `start`, `resolve`, `close`) are slated for P08, and full frontend workflow integration is slated for P09.
+- Frontend workflow UI integration for admin review/approval/priority/assignment/closure and technician progress/resolution is slated for P09.
 - `npm audit` reports 4 high-severity advisories in existing dependencies (not investigated).
 
-Next action: P08 — Request Workflow.
+Next action: P09 — Frontend API Integration.

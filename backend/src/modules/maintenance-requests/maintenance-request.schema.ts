@@ -76,6 +76,18 @@ export type CreateMaintenanceRequestInput = z.infer<
   typeof createMaintenanceRequestSchema
 >;
 
+const optionalWorkflowNoteField = z
+  .preprocess(
+    (val) => (val === "" || val === undefined ? null : val),
+    z
+      .string()
+      .trim()
+      .max(500, "Workflow note must not exceed 500 characters")
+      .nullable()
+  )
+  .optional()
+  .transform((val) => (val && val.length > 0 ? val : null));
+
 export const cancelMaintenanceRequestSchema = z
   .object({
     note: z
@@ -96,5 +108,98 @@ export const cancelMaintenanceRequestSchema = z
 export type CancelMaintenanceRequestInput = z.infer<
   typeof cancelMaintenanceRequestSchema
 >;
+
+export const reviewMaintenanceRequestSchema = z
+  .object({
+    note: optionalWorkflowNoteField
+  })
+  .optional()
+  .default({ note: null });
+
+export type ReviewMaintenanceRequestInput = z.infer<
+  typeof reviewMaintenanceRequestSchema
+>;
+
+export const approveMaintenanceRequestSchema = z
+  .object({
+    note: optionalWorkflowNoteField,
+    priority: z.nativeEnum(RequestPriority).optional()
+  })
+  .optional()
+  .default({ note: null });
+
+export type ApproveMaintenanceRequestInput = z.infer<
+  typeof approveMaintenanceRequestSchema
+>;
+
+export const rejectMaintenanceRequestSchema = z
+  .object({
+    note: optionalWorkflowNoteField,
+    reason: optionalWorkflowNoteField
+  })
+  .optional()
+  .default({ note: null, reason: null });
+
+export type RejectMaintenanceRequestInput = z.infer<
+  typeof rejectMaintenanceRequestSchema
+>;
+
+export const updateRequestPrioritySchema = z.object({
+  priority: z.nativeEnum(RequestPriority)
+});
+
+export type UpdateRequestPriorityInput = z.infer<
+  typeof updateRequestPrioritySchema
+>;
+
+export const assignTechnicianSchema = z.object({
+  technicianId: z.string().uuid("technicianId must be a valid UUID"),
+  note: optionalWorkflowNoteField
+});
+
+export type AssignTechnicianInput = z.infer<typeof assignTechnicianSchema>;
+
+export const reassignTechnicianSchema = z.object({
+  technicianId: z.string().uuid("technicianId must be a valid UUID"),
+  note: optionalWorkflowNoteField
+});
+
+export type ReassignTechnicianInput = z.infer<typeof reassignTechnicianSchema>;
+
+export const startMaintenanceWorkSchema = z
+  .object({
+    note: optionalWorkflowNoteField
+  })
+  .optional()
+  .default({ note: null });
+
+export type StartMaintenanceWorkInput = z.infer<
+  typeof startMaintenanceWorkSchema
+>;
+
+export const resolveMaintenanceRequestSchema = z.object({
+  resolutionNotes: z
+    .string()
+    .trim()
+    .min(1, "Resolution notes are required")
+    .max(2000, "Resolution notes must not exceed 2000 characters"),
+  note: optionalWorkflowNoteField
+});
+
+export type ResolveMaintenanceRequestInput = z.infer<
+  typeof resolveMaintenanceRequestSchema
+>;
+
+export const closeMaintenanceRequestSchema = z
+  .object({
+    note: optionalWorkflowNoteField
+  })
+  .optional()
+  .default({ note: null });
+
+export type CloseMaintenanceRequestInput = z.infer<
+  typeof closeMaintenanceRequestSchema
+>;
+
 
 

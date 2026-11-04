@@ -157,6 +157,19 @@ Implemented in P07 (`backend/src/modules/maintenance-requests/` and `frontend/sr
 - `listAccessibleRequests` (`GET /api/v1/requests`) and `getAccessibleRequestById` (`GET /api/v1/requests/:requestId`): enforce role-based query scoping (`STUDENT_STAFF` own requests, `ADMIN` all requests with reporter identity, `TECHNICIAN` assigned requests only with technician-safe DTOs), filtering (`status`, `priority`, `campusId`, `blockId`, `floorId`, `roomId`, `categoryId`, `search`), and deterministic pagination (`orderBy: [{ createdAt: "desc" }, { id: "desc" }]`).
 - `cancelMaintenanceRequest` (`POST /api/v1/requests/:requestId/cancel`): restricted to the `STUDENT_STAFF` request owner and eligible pre-work statuses (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`), atomically transitions to `CANCELLED`, records `RequestStatusHistory`, and logs `REQUEST_CANCELLED`.
 
+Implemented in P08 (`backend/src/modules/maintenance-requests/`):
+- Administrative workflow transitions (`assertAdminWorkflowAccess` enforcing `ADMIN` only):
+  - `reviewMaintenanceRequest` (`POST /api/v1/requests/:requestId/review`): transitions `SUBMITTED → UNDER_REVIEW`, records `RequestStatusHistory`, and logs `REQUEST_REVIEWED`.
+  - `approveMaintenanceRequest` (`POST /api/v1/requests/:requestId/approve`): transitions `UNDER_REVIEW → APPROVED`, records `RequestStatusHistory`, and logs `REQUEST_APPROVED`.
+  - `rejectMaintenanceRequest` (`POST /api/v1/requests/:requestId/reject`): transitions `SUBMITTED | UNDER_REVIEW → REJECTED`, records `RequestStatusHistory`, and logs `REQUEST_REJECTED`.
+  - `updateMaintenanceRequestPriority` (`PATCH /api/v1/requests/:requestId/priority`): sets `LOW | MEDIUM | HIGH | URGENT` on active requests (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`, `IN_PROGRESS`), and logs `REQUEST_PRIORITY_UPDATED`.
+  - `assignTechnicianToRequest` (`POST /api/v1/requests/:requestId/assign`): validates target user is an active `TECHNICIAN` (`INVALID_TECHNICIAN`), transitions `APPROVED → ASSIGNED`, sets `assignedTechnicianId`, records `AssignmentHistory` (`null → newTechnicianId`) and `RequestStatusHistory`, and logs `REQUEST_ASSIGNED`.
+  - `reassignTechnicianForRequest` (`POST /api/v1/requests/:requestId/reassign`): validates target user is a different active `TECHNICIAN` (`INVALID_TECHNICIAN`), replaces `assignedTechnicianId` on `ASSIGNED | IN_PROGRESS` requests so at most one active technician assignment exists per request, transitions status to `ASSIGNED`, records `AssignmentHistory` (`previousTechnicianId → newTechnicianId`) and `RequestStatusHistory`, and logs `REQUEST_REASSIGNED`.
+  - `closeMaintenanceRequest` (`POST /api/v1/requests/:requestId/close`): verifies resolved work and transitions `RESOLVED → CLOSED`, sets `closedAt`, records `RequestStatusHistory`, and logs `REQUEST_CLOSED`.
+- Technician workflow transitions (`assertAssignedTechnicianForRequest` & `assertTechnicianAssignment` enforcing currently assigned `TECHNICIAN` only and returning `TechnicianMaintenanceRequestDto` with zero reporter identity):
+  - `startMaintenanceWork` (`POST /api/v1/requests/:requestId/start`): transitions `ASSIGNED → IN_PROGRESS`, records `RequestStatusHistory`, and logs `REQUEST_WORK_STARTED`.
+  - `resolveMaintenanceRequest` (`POST /api/v1/requests/:requestId/resolve`): validates required `resolutionNotes`, transitions `IN_PROGRESS → RESOLVED` (keeping `closedAt: null` so `RESOLVED` is distinct from `CLOSED`), records `RequestStatusHistory`, and logs `REQUEST_RESOLVED`.
+
 ## 10. Testing Architecture
 
 Use:

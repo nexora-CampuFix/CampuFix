@@ -691,45 +691,111 @@ paths:
         "404":
           description: Request not found
 
-  /requests/{requestId}/approve:
+  /requests/{requestId}/review:
     post:
-      summary: Approve a request
+      summary: Move a SUBMITTED request to UNDER_REVIEW (ADMIN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+      responses:
+        "200":
+          description: Request moved to Under Review
+        "400":
+          description: INVALID_STATUS_TRANSITION
+        "403":
+          description: Forbidden
+        "404":
+          description: Request not found
+
+  /requests/{requestId}/approve:
+    post:
+      summary: Approve an UNDER_REVIEW request (ADMIN only)
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+                priority:
+                  $ref: "#/components/schemas/Priority"
       responses:
         "200":
           description: Request approved
+        "400":
+          description: INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/reject:
     post:
-      summary: Reject a request
+      summary: Reject a SUBMITTED or UNDER_REVIEW request (ADMIN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+                reason:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Request rejected
+        "400":
+          description: INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/priority:
     patch:
-      summary: Set request priority
+      summary: Set or update request priority (ADMIN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -744,18 +810,21 @@ paths:
       responses:
         "200":
           description: Priority updated
+        "400":
+          description: VALIDATION_ERROR or INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/assign:
     post:
-      summary: Assign a technician
+      summary: Assign an active technician to an APPROVED request (ADMIN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -767,36 +836,92 @@ paths:
               properties:
                 technicianId:
                   type: string
+                  format: uuid
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Technician assigned
+        "400":
+          description: INVALID_TECHNICIAN or INVALID_STATUS_TRANSITION
+        "403":
+          description: Forbidden
+
+  /requests/{requestId}/reassign:
+    post:
+      summary: Reassign an ASSIGNED or IN_PROGRESS request to another active technician (ADMIN only)
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - technicianId
+              properties:
+                technicianId:
+                  type: string
+                  format: uuid
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+      responses:
+        "200":
+          description: Technician reassigned
+        "400":
+          description: INVALID_TECHNICIAN or INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/start:
     post:
-      summary: Start assigned maintenance work
+      summary: Start assigned maintenance work (assigned TECHNICIAN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Work started
+        "400":
+          description: INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/resolve:
     post:
-      summary: Mark assigned work as resolved
+      summary: Record resolution notes and mark assigned work as resolved (assigned TECHNICIAN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -808,23 +933,81 @@ paths:
               properties:
                 resolutionNotes:
                   type: string
+                  minLength: 1
+                  maxLength: 2000
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Work marked resolved
+        "400":
+          description: VALIDATION_ERROR or INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/close:
     post:
-      summary: Verify and close resolved work
+      summary: Verify and close resolved work (ADMIN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Request closed
+        "400":
+          description: INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
+
+  /requests/{requestId}/status-history:
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Get status history for an accessible request (role-scoped and privacy-safe)
+      responses:
+        "200":
+          description: Status history list
+        "403":
+          description: Forbidden
+        "404":
+          description: Request not found
+
+  /requests/{requestId}/assignment-history:
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Get assignment history for an accessible request (role-scoped and privacy-safe)
+      responses:
+        "200":
+          description: Assignment history list
+        "403":
+          description: Forbidden
+        "404":
+          description: Request not found
