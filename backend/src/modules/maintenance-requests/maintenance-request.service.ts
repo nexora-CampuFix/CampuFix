@@ -61,16 +61,13 @@ import {
  */
 export const CANCELLABLE_REQUEST_STATUSES: ReadonlyArray<RequestStatus> = [
   RequestStatus.SUBMITTED,
-  RequestStatus.UNDER_REVIEW,
-  RequestStatus.APPROVED,
-  RequestStatus.ASSIGNED
+  RequestStatus.UNDER_REVIEW
 ];
 
 /**
  * Request statuses eligible for administrative rejection.
  */
 export const REJECTABLE_REQUEST_STATUSES: ReadonlyArray<RequestStatus> = [
-  RequestStatus.SUBMITTED,
   RequestStatus.UNDER_REVIEW
 ];
 
@@ -287,7 +284,7 @@ export async function cancelMaintenanceRequest(
 
   const updated = await prisma.$transaction(async (tx) => {
     const transition = await tx.maintenanceRequest.updateMany({
-      where: { id: requestId, status: { in: CANCELLABLE_REQUEST_STATUSES }, requesterId: actor.id },
+      where: { id: requestId, status: target.status, requesterId: actor.id },
       data: {
         status: RequestStatus.CANCELLED
       }
