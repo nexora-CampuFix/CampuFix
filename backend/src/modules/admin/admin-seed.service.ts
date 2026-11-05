@@ -13,7 +13,7 @@ export interface AdminSeedConfig {
   providedSecret?: string | undefined;
 }
 
-export type AdminSeedOutcome = "CREATED" | "ALREADY_EXISTS";
+export type AdminSeedOutcome = "CREATED" | "ALREADY_EXISTS" | "BOOTSTRAP_DISABLED";
 
 export class AdminSeedError extends Error {}
 
@@ -61,7 +61,7 @@ export async function seedInitialAdmin(config: AdminSeedConfig): Promise<AdminSe
 
     const previous = await tx.adminBootstrapState.findUnique({ where: { id: 1 } });
     if (previous) {
-      if (previous.state === "COMPLETED") return false;
+      if (previous.state === "COMPLETED") return "BOOTSTRAP_DISABLED" as const;
       throw new AdminSeedError(
         "An earlier bootstrap is incomplete. Privileged operator reconciliation is required."
       );
@@ -89,7 +89,7 @@ export async function seedInitialAdmin(config: AdminSeedConfig): Promise<AdminSe
           metadata: { bootstrap: false }
         }
       });
-      return false;
+      return "ALREADY_EXISTS" as const;
     }
 
     const anyExistingProfile = await tx.userProfile.findFirst({
@@ -109,10 +109,10 @@ export async function seedInitialAdmin(config: AdminSeedConfig): Promise<AdminSe
     await tx.adminBootstrapState.create({
       data: { id: 1, state: "CLAIMED" }
     });
-    return true;
+    return "CLAIMED" as const;
   });
 
-  if (!claimed) return "ALREADY_EXISTS";
+  if (claimed !== "CLAIMED") return claimed;
 
   // The claim is deliberately durable. On any failure, do not silently retry:
   // an operator must reconcile the Auth user, profile and audit evidence.
