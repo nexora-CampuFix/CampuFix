@@ -33,9 +33,11 @@ Required operator permissions: Supabase project/organization backup/billing visi
 
 Never infer STUDENT versus STAFF from email, display name or the old `STUDENT_STAFF` value. Two unmatched profiles must remain unchanged; three legacy profiles require trusted classification evidence. Maintain original profile IDs and foreign-key histories. An authorized identity administrator must verify provisioning records, original ownership and independent identity evidence before any binding or classification. Public login must not rebind an existing profile merely because its email matches.
 
-## Admin bootstrap — not yet production-safe
+## Admin bootstrap — repository implementation staged, deployment blocked
 
-The current CLI checks whether an ADMIN profile exists; this is not a durable one-time marker and is not sufficient for concurrent attempts or recovery after all Admins disappear. Before enabling bootstrap in a new deployment, add a persistent unique completion record, serialize eligibility checks, and implement an audited operator-only recovery path. Auth account creation and SQL writes span systems: use explicit pending/completed states, idempotent retry semantics, and manual reconciliation on partial failures. Do not run seed against production.
+An additive, **unapplied** migration `20261105000000_admin_bootstrap_state` introduces a singleton state record. The CLI now uses a PostgreSQL transaction and advisory lock to serialize first-use claims, persists `CLAIMED` before Supabase Auth creation, and records `COMPLETED` with profile and audit log in one SQL transaction. A completed or incomplete claim is never automatically reopened. Existing non-admin profiles with no marker cause bootstrap to fail closed, so this **cannot bootstrap the currently observed production data** without an authorized privileged recovery decision.
+
+**Partial-failure procedure:** A failure after `CLAIMED` must leave the marker in place. The operator must inspect the Auth user, SQL profile and audit log with trusted credentials, document the incident and reconcile manually; never rerun bootstrap or delete an Auth user automatically. The privileged no-active-Admin recovery process must be separately approved and audited. No public endpoint exists. Do not run the CLI against production. The migration must not be deployed until migration provenance, isolated restore and SQL role privileges are verified.
 
 ## Legacy data and reference data
 
@@ -45,7 +47,7 @@ Frozen categories: Electrical & Lighting; Plumbing & Water; Heating & Cooling; C
 
 ## Concurrency and lifecycle — partial repository hardening
 
-Request status transitions are being converted from unconditional `update({where:{id}})` to conditional `updateMany` with stale-state conflict detection. This prevents two simultaneous transitions from both succeeding against the same expected status, while retaining transactional history writes. **It does not yet establish complete Beta readiness**: priority history, transactional audit/notification outbox, durable requester lock, submission idempotency, attachment metadata/count serialization, and removal of CLOSED/URGENT/reassignment require further work and isolated testing.
+Request status transitions have been converted from unconditional `update({where:{id}})` to conditional `updateMany` with stale-state conflict detection. This prevents two simultaneous transitions from both succeeding against the same expected status, while retaining transactional history writes. **It does not yet establish complete Beta readiness**: priority history, transactional audit/notification outbox, durable requester lock, submission idempotency, attachment metadata/count serialization, and removal of historical PostgreSQL CLOSED/URGENT enum dependencies, and comprehensive isolated integration testing require further work. The obsolete close and reassign API routes and frontend controls were removed, while historical `closed_at` data and enum values were preserved.
 
 ## Runtime security — evidence outstanding
 
@@ -54,8 +56,12 @@ Frontend source at the frozen commit was searched across 24 files: Supabase is u
 ## Gate verdict
 
 - 0A Recoverability/migration integrity: BLOCKED.
-- 0B Identity/bootstrap integrity: BLOCKED.
+- 0B Identity/bootstrap integrity: CONDITIONAL (repository gate staged; identity evidence and recovery procedure unresolved).
 - 0C Legacy data/reference alignment: CONDITIONAL.
 - 0D Runtime security/contracts: CONDITIONAL.
 
 **PHASE 0 BLOCKED.** Repository changes are not deployment authorization.
+
+## Repository verification
+
+A dedicated GitHub Actions workflow `.github/workflows/phase0-verify.yml` uses `npm ci` in each workspace, `prisma generate`, backend/frontend TypeScript checks, backend/frontend production builds, and explicitly selected database-independent Vitest suites. It does not load production secrets or run Supabase-dependent integration suites. The initial workflow run at commit `a458093965c008398b584d575f367c050fe92c09` succeeded; later branch commits require their own successful run before verification can be claimed. Legacy integration suites contain outdated CLOSED/URGENT/reassignment assertions and require isolated database fixtures and careful rewrite, not execution against production.
