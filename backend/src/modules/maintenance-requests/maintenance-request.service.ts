@@ -286,12 +286,15 @@ export async function cancelMaintenanceRequest(
   const note = input?.note ?? "Cancelled by requester";
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+    const transition = await tx.maintenanceRequest.updateMany({
+      where: { id: requestId, status: { in: CANCELLABLE_REQUEST_STATUSES }, requesterId: actor.id },
       data: {
         status: RequestStatus.CANCELLED
       }
     });
+    if (transition.count !== 1) {
+      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
+    }
 
     await tx.requestStatusHistory.create({
       data: {
@@ -601,12 +604,15 @@ export async function reviewMaintenanceRequest(
   const note = input?.note ?? "Moved to Under Review";
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+    const transition = await tx.maintenanceRequest.updateMany({
+      where: { id: requestId, status: target.status },
       data: {
         status: RequestStatus.UNDER_REVIEW
       }
     });
+    if (transition.count !== 1) {
+      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
+    }
 
     await tx.requestStatusHistory.create({
       data: {
@@ -660,13 +666,16 @@ export async function approveMaintenanceRequest(
   const note = input?.note ?? "Request approved";
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+    const transition = await tx.maintenanceRequest.updateMany({
+      where: { id: requestId, status: target.status },
       data: {
         status: RequestStatus.APPROVED,
         ...(input?.priority ? { priority: input.priority } : {})
       }
     });
+    if (transition.count !== 1) {
+      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
+    }
 
     await tx.requestStatusHistory.create({
       data: {
@@ -721,12 +730,15 @@ export async function rejectMaintenanceRequest(
   const note = input?.note ?? input?.reason ?? "Request rejected";
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+    const transition = await tx.maintenanceRequest.updateMany({
+      where: { id: requestId, status: target.status },
       data: {
         status: RequestStatus.REJECTED
       }
     });
+    if (transition.count !== 1) {
+      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
+    }
 
     await tx.requestStatusHistory.create({
       data: {
@@ -825,13 +837,16 @@ export async function assignTechnicianToRequest(
   const note = input.note ?? `Assigned to technician ${technician.displayName}`;
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+    const transition = await tx.maintenanceRequest.updateMany({
+      where: { id: requestId, status: target.status },
       data: {
         assignedTechnicianId: technician.id,
         status: RequestStatus.ASSIGNED
       }
     });
+    if (transition.count !== 1) {
+      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
+    }
 
     await tx.assignmentHistory.create({
       data: {
@@ -911,13 +926,16 @@ export async function reassignTechnicianForRequest(
   const note = input.note ?? `Reassigned to technician ${technician.displayName}`;
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+    const transition = await tx.maintenanceRequest.updateMany({
+      where: { id: requestId, status: target.status },
       data: {
         assignedTechnicianId: technician.id,
         status: RequestStatus.ASSIGNED
       }
     });
+    if (transition.count !== 1) {
+      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
+    }
 
     await tx.assignmentHistory.create({
       data: {
@@ -983,12 +1001,15 @@ export async function startMaintenanceWork(
   const note = input?.note ?? "Technician started maintenance work";
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+    const transition = await tx.maintenanceRequest.updateMany({
+      where: { id: requestId, status: target.status, assignedTechnicianId: actor.id },
       data: {
         status: RequestStatus.IN_PROGRESS
       }
     });
+    if (transition.count !== 1) {
+      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
+    }
 
     await tx.requestStatusHistory.create({
       data: {
@@ -1045,14 +1066,17 @@ export async function resolveMaintenanceRequest(
   const note = input.note ?? input.resolutionNotes;
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+    const transition = await tx.maintenanceRequest.updateMany({
+      where: { id: requestId, status: target.status, assignedTechnicianId: actor.id },
       data: {
         status: RequestStatus.RESOLVED,
         resolutionNotes: input.resolutionNotes,
         resolvedAt
       }
     });
+    if (transition.count !== 1) {
+      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
+    }
 
     await tx.requestStatusHistory.create({
       data: {
@@ -1108,13 +1132,16 @@ export async function closeMaintenanceRequest(
   const note = input?.note ?? "Verified and closed by administrator";
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+    const transition = await tx.maintenanceRequest.updateMany({
+      where: { id: requestId, status: target.status },
       data: {
         status: RequestStatus.CLOSED,
         closedAt
       }
     });
+    if (transition.count !== 1) {
+      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
+    }
 
     await tx.requestStatusHistory.create({
       data: {
