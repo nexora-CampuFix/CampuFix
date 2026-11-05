@@ -65,14 +65,15 @@ export async function getOrCreateProfileForAuthUser(
   });
 
   if (existingByEmail) {
-    // Link authUserId if not already linked to another active auth user
-    if (existingByEmail.authUserId !== authUser.id) {
-      return prisma.userProfile.update({
-        where: { id: existingByEmail.id },
-        data: { authUserId: authUser.id }
-      });
-    }
-    return existingByEmail;
+    // Email equality is not proof of ownership of a pre-existing profile.
+    // Never replace an Auth binding through public registration or login.
+    // Privileged/pre-created identities require a separately verified,
+    // audited provisioning or reconciliation process.
+    throw new AppError(
+      "Account identity requires administrator reconciliation",
+      409,
+      "IDENTITY_RECONCILIATION_REQUIRED"
+    );
   }
 
   // Derive safe display name without trusting metadata for roles
