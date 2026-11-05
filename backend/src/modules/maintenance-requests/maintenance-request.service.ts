@@ -223,7 +223,8 @@ export async function createMaintenanceRequest(
         requesterId: actor.id,
         assignedTechnicianId: null,
         status: RequestStatus.SUBMITTED,
-        priority: null
+        // Explicitly default new submissions without rewriting historical nulls.
+        priority: RequestPriority.MEDIUM
       },
       select: { id: true }
     });
