@@ -2,7 +2,6 @@ import { timingSafeEqual } from "crypto";
 import { AccountStatus, UserRole } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { getSupabaseAdminClient } from "../../config/supabase.js";
-import { recordAuditLog } from "../audit/audit.service.js";
 
 export interface AdminSeedConfig {
   email?: string | undefined;
@@ -54,19 +53,60 @@ export async function seedInitialAdmin(config: AdminSeedConfig): Promise<AdminSe
     );
   }
 
-  const existingAdmin = await prisma.userProfile.findFirst({ where: { role: UserRole.ADMIN } });
-  if (existingAdmin) {
-    return "ALREADY_EXISTS";
-  }
+  // Claim eligibility atomically before creating an external Supabase Auth user.
+  // An existing non-admin installation is not a fresh installation; never
+  // reactivate bootstrap merely because its active Admin count is zero.
+  const claimed = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(20261105, 1)`;
 
-  // Never silently promote an existing non-admin account.
-  const sameEmail = await prisma.userProfile.findUnique({ where: { email } });
-  if (sameEmail) {
-    throw new AdminSeedError(
-      "An account with ADMIN_SEED_EMAIL already exists and is not an administrator. Use a different email."
-    );
-  }
+    const previous = await tx.adminBootstrapState.findUnique({ where: { id: 1 } });
+    if (previous) {
+      if (previous.state === "COMPLETED") return false;
+      throw new AdminSeedError(
+        "An earlier bootstrap is incomplete. Privileged operator reconciliation is required."
+      );
+    }
 
+    const existingAdmin = await tx.userProfile.findFirst({
+      where: { role: UserRole.ADMIN }
+    });
+    if (existingAdmin) {
+      await tx.adminBootstrapState.create({
+        data: {
+          id: 1,
+          state: "COMPLETED",
+          authUserId: existingAdmin.authUserId,
+          profileId: existingAdmin.id,
+          completedAt: new Date()
+        }
+      });
+      return false;
+    }
+
+    const anyExistingProfile = await tx.userProfile.findFirst({
+      select: { id: true }
+    });
+    if (anyExistingProfile) {
+      throw new AdminSeedError(
+        "Existing profiles require privileged reconciliation; bootstrap is only for a verified fresh installation."
+      );
+    }
+
+    const sameEmail = await tx.userProfile.findUnique({ where: { email } });
+    if (sameEmail) {
+      throw new AdminSeedError("The bootstrap email is already associated with a profile.");
+    }
+
+    await tx.adminBootstrapState.create({
+      data: { id: 1, state: "CLAIMED" }
+    });
+    return true;
+  });
+
+  if (!claimed) return "ALREADY_EXISTS";
+
+  // The claim is deliberately durable. On any failure, do not silently retry:
+  // an operator must reconcile the Auth user, profile and audit evidence.
   const admin = getSupabaseAdminClient();
   const displayName = config.displayName?.trim() || "Administrator";
   const { data, error } = await admin.auth.admin.createUser({
@@ -76,11 +116,13 @@ export async function seedInitialAdmin(config: AdminSeedConfig): Promise<AdminSe
     user_metadata: { display_name: displayName }
   });
   if (error || !data.user) {
-    throw new AdminSeedError(`Could not create auth user: ${error?.message ?? "unknown error"}`);
+    throw new AdminSeedError(
+      "Auth creation failed; bootstrap remains claimed and requires operator review."
+    );
   }
 
-  try {
-    const profile = await prisma.userProfile.create({
+  await prisma.$transaction(async (tx) => {
+    const profile = await tx.userProfile.create({
       data: {
         authUserId: data.user.id,
         email,
@@ -89,17 +131,30 @@ export async function seedInitialAdmin(config: AdminSeedConfig): Promise<AdminSe
         accountStatus: AccountStatus.ACTIVE
       }
     });
-    await recordAuditLog({
-      actorUserId: null,
-      action: "ADMIN_SEEDED",
-      targetType: "UserProfile",
-      targetId: profile.id,
-      metadata: { email }
+
+    await tx.auditLog.create({
+      data: {
+        actorUserId: null,
+        action: "ADMIN_SEEDED",
+        targetType: "UserProfile",
+        targetId: profile.id,
+        metadata: { bootstrap: true }
+      }
     });
-  } catch (err) {
-    await admin.auth.admin.deleteUser(data.user.id).catch(() => undefined);
-    throw err;
-  }
+
+    const completed = await tx.adminBootstrapState.updateMany({
+      where: { id: 1, state: "CLAIMED" },
+      data: {
+        state: "COMPLETED",
+        authUserId: data.user.id,
+        profileId: profile.id,
+        completedAt: new Date()
+      }
+    });
+    if (completed.count !== 1) {
+      throw new AdminSeedError("Bootstrap claim changed; manual reconciliation required.");
+    }
+  });
+
   return "CREATED";
 }
-
