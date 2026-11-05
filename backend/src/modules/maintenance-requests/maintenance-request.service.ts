@@ -45,10 +45,8 @@ import {
   ApproveMaintenanceRequestInput,
   AssignTechnicianInput,
   CancelMaintenanceRequestInput,
-  CloseMaintenanceRequestInput,
   CreateMaintenanceRequestInput,
   ListRequestsQuery,
-  ReassignTechnicianInput,
   RejectMaintenanceRequestInput,
   ResolveMaintenanceRequestInput,
   ReviewMaintenanceRequestInput,
@@ -78,14 +76,6 @@ export const PRIORITY_EDITABLE_STATUSES: ReadonlyArray<RequestStatus> = [
   RequestStatus.SUBMITTED,
   RequestStatus.UNDER_REVIEW,
   RequestStatus.APPROVED,
-  RequestStatus.ASSIGNED,
-  RequestStatus.IN_PROGRESS
-];
-
-/**
- * Request statuses eligible for technician reassignment by an administrator.
- */
-export const REASSIGNABLE_REQUEST_STATUSES: ReadonlyArray<RequestStatus> = [
   RequestStatus.ASSIGNED,
   RequestStatus.IN_PROGRESS
 ];
@@ -879,95 +869,6 @@ export async function assignTechnicianToRequest(
       previousTechnicianId: target.assignedTechnicianId,
       newTechnicianId: technician.id,
       previousStatus: RequestStatus.APPROVED,
-      newStatus: RequestStatus.ASSIGNED
-    }
-  });
-
-  return toAdminMaintenanceRequestDto(updated);
-}
-
-/**
- * Administrative action: Reassigns a request currently in ASSIGNED or IN_PROGRESS status
- * to another active technician. Ensures exactly one active technician assignment exists
- * per request and records both assignment history and status history.
- */
-export async function reassignTechnicianForRequest(
-  actor: UserProfile,
-  requestId: string,
-  input: ReassignTechnicianInput
-): Promise<AdminMaintenanceRequestDto> {
-  assertAdminWorkflowAccess(actor);
-  const target = await getRequestAccessTargetOrThrow(requestId);
-
-  if (
-    !REASSIGNABLE_REQUEST_STATUSES.includes(target.status) ||
-    !target.assignedTechnicianId
-  ) {
-    throw new AppError(
-      `Request can only be reassigned when status is ASSIGNED or IN_PROGRESS (current status: ${target.status})`,
-      400,
-      "INVALID_STATUS_TRANSITION"
-    );
-  }
-
-  const technician = await getActiveTechnicianOrThrow(input.technicianId);
-
-  if (target.assignedTechnicianId === technician.id) {
-    throw new AppError(
-      "This technician is already assigned to the maintenance request",
-      400,
-      "INVALID_TECHNICIAN"
-    );
-  }
-
-  const note = input.note ?? `Reassigned to technician ${technician.displayName}`;
-
-  const updated = await prisma.$transaction(async (tx) => {
-    const transition = await tx.maintenanceRequest.updateMany({
-      where: { id: requestId, status: target.status },
-      data: {
-        assignedTechnicianId: technician.id,
-        status: RequestStatus.ASSIGNED
-      }
-    });
-    if (transition.count !== 1) {
-      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
-    }
-
-    await tx.assignmentHistory.create({
-      data: {
-        requestId,
-        actorUserId: actor.id,
-        previousTechnicianId: target.assignedTechnicianId,
-        newTechnicianId: technician.id
-      }
-    });
-
-    await tx.requestStatusHistory.create({
-      data: {
-        requestId,
-        actorUserId: actor.id,
-        previousStatus: target.status,
-        newStatus: RequestStatus.ASSIGNED,
-        note
-      }
-    });
-
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: ADMIN_REQUEST_SELECT
-    });
-  });
-
-  await recordAuditLog({
-    actorUserId: actor.id,
-    action: "REQUEST_REASSIGNED",
-    targetType: "MaintenanceRequest",
-    targetId: updated.id,
-    metadata: {
-      previousTechnicianId: target.assignedTechnicianId,
-      newTechnicianId: technician.id,
-      previousStatus: target.status,
       newStatus: RequestStatus.ASSIGNED
     }
   });
