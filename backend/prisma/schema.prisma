@@ -230,3 +230,14 @@ model Invitation {
   @@index([email])
   @@map("invitations")
 }
+
+model AdminBootstrapState {
+  id          Int       @id @default(1)
+  state       String
+  authUserId  String?   @map("auth_user_id")
+  profileId   String?   @map("profile_id")
+  claimedAt   DateTime  @default(now()) @map("claimed_at")
+  completedAt DateTime? @map("completed_at")
+
+  @@map("admin_bootstrap_state")
+}
