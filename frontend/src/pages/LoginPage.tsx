@@ -51,7 +51,12 @@ export const LoginPage: React.FC = () => {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form
+        method="post"
+        action="/api/v1/auth/login"
+        onSubmit={(e) => void handleSubmit(e)}
+        className="space-y-4"
+      >
         <div>
           <label
             htmlFor="login-email"
@@ -61,13 +66,17 @@ export const LoginPage: React.FC = () => {
           </label>
           <input
             id="login-email"
+            name="email"
             type="email"
             required
             autoComplete="email"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full min-h-12 px-3 py-2 border border-slate-300 rounded-md text-base focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
@@ -80,33 +89,45 @@ export const LoginPage: React.FC = () => {
           </label>
           <input
             id="login-password"
+            name="password"
             type="password"
             required
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
-            className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full min-h-12 px-3 py-2 border border-slate-300 rounded-md text-base focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
+          className="w-full min-h-12 py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
         >
           {submitting ? "Signing in..." : "Sign In"}
         </button>
       </form>
 
-      <div className="mt-6 pt-4 border-t border-slate-100 text-center text-sm text-slate-600">
-        Don&apos;t have an account?{" "}
-        <Link
-          to="/register"
-          className="font-semibold text-indigo-600 hover:text-indigo-500"
-        >
-          Register as Student / Staff
-        </Link>
+      <div className="mt-6 pt-4 border-t border-slate-100 text-center text-sm text-slate-600 space-y-2">
+        <div>
+          Don&apos;t have an account?{" "}
+          <Link
+            to="/register"
+            className="font-semibold text-indigo-600 hover:text-indigo-500"
+          >
+            Register as Student / Staff
+          </Link>
+        </div>
+        <div className="text-xs text-slate-500">
+          Have a technician invitation token?{" "}
+          <Link
+            to="/accept-invitation"
+            className="font-semibold text-indigo-600 hover:text-indigo-500"
+          >
+            Accept Invitation
+          </Link>
+        </div>
       </div>
     </div>
   );

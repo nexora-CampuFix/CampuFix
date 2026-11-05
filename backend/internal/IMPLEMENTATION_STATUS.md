@@ -4,9 +4,9 @@
 
 Status: IN PROGRESS
 
-Current phase: P09 — Frontend API Integration
+Current phase: P10 — End-to-End Verification
 
-Last completed phase: P08 — Request Workflow
+Last completed phase: P09 — Frontend API Integration
 
 Last verified commit: Pending
 
@@ -22,7 +22,7 @@ Last verified commit: Pending
 | P06 | Reference Data | COMPLETE |
 | P07 | Maintenance Requests | COMPLETE |
 | P08 | Request Workflow | COMPLETE |
-| P09 | Frontend API Integration | NOT STARTED |
+| P09 | Frontend API Integration | COMPLETE |
 | P10 | End-to-End Verification | NOT STARTED |
 
 Allowed statuses:
@@ -41,53 +41,44 @@ Record actual test results, including manual functional tests.
 
 ## Latest Checkpoint
 
-Date: 2026-11-04
-Current phase: P09 — Frontend API Integration (NOT STARTED)
-Last completed phase: P08 — Request Workflow
+Date: 2026-11-05
+Current phase: P10 — End-to-End Verification (NOT STARTED)
+Last completed phase: P09 — Frontend API Integration
 Commit: Pending
-Implemented (P08):
-- Administrative and technician request workflow in `backend/src/modules/maintenance-requests/`:
-  - Workflow authorization (`maintenance-request.auth.ts` & `maintenance-request.service.ts`):
-    - `assertAdminWorkflowAccess`: enforces that only an active `ADMIN` user can perform administrative workflow operations (`review`, `approve`, `reject`, `priority`, `assign`, `reassign`, `close`; `403 FORBIDDEN` for `STUDENT_STAFF` and `TECHNICIAN`).
-    - `assertAssignedTechnicianForRequest` & `assertTechnicianAssignment`: enforces that only an active `TECHNICIAN` who is the currently assigned technician (`assignedTechnicianId === actor.id`) can start or resolve work (`403 FORBIDDEN` for `ADMIN`, `STUDENT_STAFF`, and unassigned technicians).
-  - Workflow validation schemas (`maintenance-request.schema.ts`):
-    - `reviewMaintenanceRequestSchema`, `approveMaintenanceRequestSchema`, `rejectMaintenanceRequestSchema`, `updateRequestPrioritySchema`, `assignTechnicianSchema`, `reassignTechnicianSchema`, `startMaintenanceWorkSchema`, `resolveMaintenanceRequestSchema`, `closeMaintenanceRequestSchema`.
-    - Strips any untrusted client `status`, `requesterId`, `assignedTechnicianId`, `resolvedAt`, or `closedAt` fields from request bodies.
-  - Administrative workflow transitions (`maintenance-request.service.ts`, `maintenance-request.controller.ts`, `maintenance-request.routes.ts`):
-    - `POST /api/v1/requests/:requestId/review` (`reviewMaintenanceRequest`): transitions `SUBMITTED → UNDER_REVIEW`, appends `RequestStatusHistory`, and logs `REQUEST_REVIEWED`.
-    - `POST /api/v1/requests/:requestId/approve` (`approveMaintenanceRequest`): transitions `UNDER_REVIEW → APPROVED`, appends `RequestStatusHistory`, and logs `REQUEST_APPROVED`.
-    - `POST /api/v1/requests/:requestId/reject` (`rejectMaintenanceRequest`): transitions `SUBMITTED | UNDER_REVIEW → REJECTED`, appends `RequestStatusHistory`, and logs `REQUEST_REJECTED`.
-    - `PATCH /api/v1/requests/:requestId/priority` (`updateMaintenanceRequestPriority`): sets `LOW | MEDIUM | HIGH | URGENT` on active requests (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`, `IN_PROGRESS`), and logs `REQUEST_PRIORITY_UPDATED`.
-    - `POST /api/v1/requests/:requestId/assign` (`assignTechnicianToRequest`): validates that `technicianId` is an active `TECHNICIAN` (`400 INVALID_TECHNICIAN`), transitions `APPROVED → ASSIGNED`, sets `assignedTechnicianId`, appends `AssignmentHistory` (`null → newTechnicianId`) and `RequestStatusHistory` (`APPROVED → ASSIGNED`), and logs `REQUEST_ASSIGNED`.
-    - `POST /api/v1/requests/:requestId/reassign` (`reassignTechnicianForRequest`): validates that `technicianId` is a different active `TECHNICIAN` (`400 INVALID_TECHNICIAN`), replaces `assignedTechnicianId` on `ASSIGNED | IN_PROGRESS` requests so at most one active technician assignment exists per request, transitions status to `ASSIGNED`, appends `AssignmentHistory` (`previousTechnicianId → newTechnicianId`) and `RequestStatusHistory`, and logs `REQUEST_REASSIGNED`.
-    - `POST /api/v1/requests/:requestId/close` (`closeMaintenanceRequest`): verifies resolved work and transitions `RESOLVED → CLOSED`, sets `closedAt`, appends `RequestStatusHistory`, and logs `REQUEST_CLOSED`.
-  - Technician workflow transitions:
-    - `POST /api/v1/requests/:requestId/start` (`startMaintenanceWork`): transitions `ASSIGNED → IN_PROGRESS`, appends `RequestStatusHistory`, logs `REQUEST_WORK_STARTED`, and returns `TechnicianMaintenanceRequestDto` (with zero reporter identity).
-    - `POST /api/v1/requests/:requestId/resolve` (`resolveMaintenanceRequest`): validates required `resolutionNotes` (1–2000 chars), transitions `IN_PROGRESS → RESOLVED` (keeping `closedAt: null` so `RESOLVED` is distinct from `CLOSED`), sets `resolvedAt`, appends `RequestStatusHistory`, logs `REQUEST_RESOLVED`, and returns `TechnicianMaintenanceRequestDto` (with zero reporter identity).
-- Updated documentation: `shared/API_CONTRACT.md`, `shared/openapi.yaml`, `backend/internal/ARCHITECTURE.md`, `backend/internal/IMPLEMENTATION_STATUS.md`.
+Implemented (P09):
+- Complete frontend API integration in `frontend/src/`:
+  - Centralized API client (`frontend/src/lib/api.ts`) & types (`frontend/src/types/maintenance-request.ts`, `frontend/src/types/auth.ts`):
+    - Connected all P08 request workflow endpoints (`reviewMaintenanceRequest`, `approveMaintenanceRequest`, `rejectMaintenanceRequest`, `updateMaintenanceRequestPriority`, `assignTechnicianToRequest`, `reassignTechnicianForRequest`, `startMaintenanceWork`, `resolveMaintenanceRequest`, `closeMaintenanceRequest`) and `fetchMaintenanceRequestAssignmentHistory`.
+    - Connected user management & technician invitation endpoints (`updateOwnProfileDisplayName`, `fetchUsers`, `updateUserAccountStatus`, `createTechnicianInvitation`, `validateInvitationToken`, `acceptTechnicianInvitation`).
+  - Role-based screens & workflow panels:
+    - `frontend/src/pages/RequestsPage.tsx`: unified role-aware maintenance request screen with submission form (`STUDENT_STAFF`), filtering/search/pagination, detail inspector (displaying assigned technician, resolution notes, timestamps, status history, and assignment history), eligible cancellation dialog (`STUDENT_STAFF`), and embedded role-specific workflow panels.
+    - `frontend/src/features/admin/AdminRequestWorkflowPanel.tsx`: `ADMIN` workflow controls for setting/updating priority (`LOW`, `MEDIUM`, `HIGH`, `URGENT`), marking requests under review (`SUBMITTED → UNDER_REVIEW`), approving (`UNDER_REVIEW → APPROVED`) or rejecting (`SUBMITTED | UNDER_REVIEW → REJECTED`), assigning (`APPROVED → ASSIGNED`) or reassigning (`ASSIGNED | IN_PROGRESS → ASSIGNED`) active technicians loaded from `/api/v1/users?role=TECHNICIAN&accountStatus=ACTIVE`, and verifying resolution notes before closing (`RESOLVED → CLOSED`).
+    - `frontend/src/features/technician/TechnicianWorkflowPanel.tsx`: `TECHNICIAN` workflow controls for starting work (`ASSIGNED → IN_PROGRESS`) and recording required `resolutionNotes` to resolve work (`IN_PROGRESS → RESOLVED`, keeping `CLOSED` restricted to admin verification), with zero reporter identity fields received or displayed.
+    - `frontend/src/pages/AdminUsersPage.tsx`: `ADMIN` user directory (`GET /api/v1/users`), account status toggle (`PATCH /api/v1/users/:userId/status`), and technician invitation form (`POST /api/v1/admin/invitations`).
+    - `frontend/src/pages/AcceptInvitationPage.tsx`: public technician invitation token validation (`GET /api/v1/auth/invitations/validate`) and account activation (`POST /api/v1/auth/invitations/accept`).
+    - `frontend/src/pages/ProfilePage.tsx`: connected `PATCH /api/v1/users/me` display name update form alongside protected token verification (`GET /api/v1/auth/me`).
+    - `frontend/src/App.tsx`, `frontend/src/components/Layout.tsx`, `frontend/src/pages/StatusPage.tsx`, `frontend/src/pages/LoginPage.tsx`, `frontend/src/pages/RegisterPage.tsx`, `frontend/src/index.css`: updated routing, role-aware navigation, form validation feedback (`:user-invalid`, `onBlur` validation, `onChange` clearing, accessible live regions), and loading/empty/error states. No mock data is used in any application flow.
+- Added automated integration test suite `backend/tests/frontend-integration.test.ts` and updated documentation (`backend/internal/ARCHITECTURE.md`, `shared/API_CONTRACT.md`, `backend/internal/IMPLEMENTATION_STATUS.md`).
 
 Automated tests:
-- Backend Vitest: 78/78 passing across 8 test files (`app.test.ts`, `database.test.ts`, `auth.test.ts`, `lifecycle.test.ts`, `authorization.test.ts`, `reference-data.test.ts`, `maintenance-requests.test.ts`, and new `request-workflow.test.ts`).
+- Backend Vitest: 81/81 passing across 9 test files (`app.test.ts`, `database.test.ts`, `auth.test.ts`, `lifecycle.test.ts`, `authorization.test.ts`, `reference-data.test.ts`, `maintenance-requests.test.ts`, `request-workflow.test.ts`, and new `frontend-integration.test.ts`).
 - Backend `npm --prefix backend run typecheck` and `npm --prefix backend run build`: passed.
-- Frontend `npm --prefix frontend run build`: passed.
+- Frontend `npm --prefix frontend run lint`, `npm --prefix frontend run typecheck`, and `npm --prefix frontend run build`: passed with 0 errors and 0 warnings.
 
 Manual & functional verification:
-- Verified complete valid lifecycle against live Supabase PostgreSQL: `SUBMITTED → UNDER_REVIEW → APPROVED → Priority (LOW/MEDIUM/HIGH/URGENT) → ASSIGNED (tech1) → Reassigned (tech2) → IN_PROGRESS → RESOLVED (with resolutionNotes and resolvedAt, closedAt=null) → CLOSED (by ADMIN with closedAt)`.
-- Verified administrative rejection from both `UNDER_REVIEW` and `SUBMITTED` (`→ REJECTED`) and reassignment from `IN_PROGRESS` (`→ ASSIGNED`).
-- Verified invalid state transitions across all 9 workflow endpoints are rejected with `400 INVALID_STATUS_TRANSITION` and leave database state unchanged.
-- Verified assignment rules: assigning a `STUDENT_STAFF`, `ADMIN`, `SUSPENDED` technician, non-existent UUID, or reassigning to the already-assigned technician is rejected with `400 INVALID_TECHNICIAN`.
-- Verified `status-history` and `assignment-history` endpoints preserve all transitions and reassignments in chronological order.
+- Verified Vite dev server (`http://localhost:5173`) serves and transforms all frontend routes and modules (`App.tsx`, `api.ts`, `RequestsPage.tsx`, `AdminRequestWorkflowPanel.tsx`, `TechnicianWorkflowPanel.tsx`, `AdminUsersPage.tsx`, `AcceptInvitationPage.tsx`, `ProfilePage.tsx`).
+- Verified full multi-role frontend API workflow against live Supabase PostgreSQL:
+  - `STUDENT_STAFF`: loads reference data hierarchy (`campuses`, `blocks`, `floors`, `rooms`, `categories`), submits a maintenance request, views own requests and status history, and cancels eligible pre-work requests (while cancellation after `IN_PROGRESS` is rejected with `400 INVALID_STATUS_TRANSITION`).
+  - `ADMIN`: loads active `TECHNICIAN` accounts, reviews (`SUBMITTED → UNDER_REVIEW`), sets priority (`HIGH`/`URGENT`), approves (`UNDER_REVIEW → APPROVED`), assigns technician 1 (`APPROVED → ASSIGNED`), reassigns technician 2 (`ASSIGNED → ASSIGNED`), inspects reporter identity and assignment/status history, verifies technician resolution notes, and closes resolved requests (`RESOLVED → CLOSED`). Also verified creating technician invitations and managing user directory.
+  - `TECHNICIAN`: views assigned requests, starts work (`ASSIGNED → IN_PROGRESS`), validates required `resolutionNotes` (rejecting blank notes with `400 VALIDATION_ERROR`), marks work `RESOLVED` (`IN_PROGRESS → RESOLVED` with `closedAt: null`), and never receives or displays reporter identity.
 
 Security checks:
-- Unauthenticated requests to all 9 workflow endpoints (`review`, `approve`, `reject`, `priority`, `assign`, `reassign`, `start`, `resolve`, `close`) are rejected with `401 UNAUTHORIZED`.
-- `STUDENT_STAFF` and `TECHNICIAN` are rejected with `403 FORBIDDEN` on all admin-only workflow endpoints (`review`, `approve`, `reject`, `priority`, `assign`, `reassign`, `close` — including verifying that resolved requests cannot be closed by technicians).
-- `ADMIN`, `STUDENT_STAFF`, and unassigned `TECHNICIAN` (including a previously assigned technician after reassignment) are rejected with `403 FORBIDDEN` on technician-only endpoints (`start`, `resolve`).
-- Spoofed `status` values in workflow request bodies (e.g., `{ status: "CLOSED" }`) are stripped and ignored.
-- Technician responses on `start` and `resolve` return `TechnicianMaintenanceRequestDto` with zero reporter identity fields or values.
+- Confirmed no mock data or client-side role switcher is used for authorization; backend remains authoritative on all endpoints.
+- Confirmed `STUDENT_STAFF` and `TECHNICIAN` receive `403 FORBIDDEN` on admin endpoints (`/api/v1/users`, `/api/v1/admin/invitations`, `/review`, `/approve`, `/reject`, `/priority`, `/assign`, `/reassign`, `/close`).
+- Confirmed `TECHNICIAN` responses across list, detail, `start`, and `resolve` omit `requesterId`, `requester`, and status history `actor` fields completely.
 
 Known issues / limitations:
 - SMTP and Supabase redirect URL notes from P04 remain unchanged (Gmail free tier ~500/day limit; `EMAIL_VERIFICATION_REQUIRED=false` by default per DECISIONS.md).
-- Frontend workflow UI integration for admin review/approval/priority/assignment/closure and technician progress/resolution is slated for P09.
 - `npm audit` reports 4 high-severity advisories in existing dependencies (not investigated).
 
-Next action: P09 — Frontend API Integration.
+Next action: P10 — End-to-End Verification and Local Demo.

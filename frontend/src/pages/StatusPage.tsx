@@ -163,14 +163,14 @@ export const StatusPage: React.FC = () => {
               <div className="flex justify-between border-b border-slate-100 pb-2">
                 <span className="text-slate-500">Phase Status</span>
                 <span className="font-semibold text-indigo-700">
-                  P07 — Maintenance Requests
+                  P09 — Frontend API Integration
                 </span>
               </div>
             </div>
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500">
-            Phase 7 acceptance: Request creation, role-specific retrieval & DTOs, filtering, pagination, initial status history, and eligible owner cancellation operational.
+            Phase 9 acceptance: Role-based screens (STUDENT_STAFF, ADMIN, TECHNICIAN), request submission, workflow transitions, priority &amp; technician assignment, resolution verification, and privacy-safe DTOs connected to live APIs.
           </div>
         </div>
       </div>

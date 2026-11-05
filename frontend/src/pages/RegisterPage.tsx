@@ -81,7 +81,12 @@ export const RegisterPage: React.FC = () => {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form
+        method="post"
+        action="/api/v1/auth/register"
+        onSubmit={(e) => void handleSubmit(e)}
+        className="space-y-4"
+      >
         <div>
           <label
             htmlFor="register-name"
@@ -91,14 +96,16 @@ export const RegisterPage: React.FC = () => {
           </label>
           <input
             id="register-name"
+            name="displayName"
             type="text"
             required
             minLength={2}
             maxLength={100}
+            autoComplete="name"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Alex Morgan"
-            className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full min-h-12 px-3 py-2 border border-slate-300 rounded-md text-base focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
@@ -111,13 +118,17 @@ export const RegisterPage: React.FC = () => {
           </label>
           <input
             id="register-email"
+            name="email"
             type="email"
             required
             autoComplete="email"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full min-h-12 px-3 py-2 border border-slate-300 rounded-md text-base focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
@@ -126,25 +137,33 @@ export const RegisterPage: React.FC = () => {
             htmlFor="register-password"
             className="block text-sm font-medium text-slate-700 mb-1"
           >
-            Password (minimum 8 characters)
+            Password
           </label>
+          <span
+            id="register-password-hint"
+            className="block text-xs text-slate-500 mb-1.5"
+          >
+            Minimum 8 characters required.
+          </span>
           <input
             id="register-password"
+            name="password"
             type="password"
             required
             minLength={8}
             autoComplete="new-password"
+            aria-describedby="register-password-hint"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="At least 8 characters"
-            className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full min-h-12 px-3 py-2 border border-slate-300 rounded-md text-base focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
+          className="w-full min-h-12 py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
         >
           {submitting ? "Creating account..." : "Create Account"}
         </button>

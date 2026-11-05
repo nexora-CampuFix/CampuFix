@@ -170,6 +170,15 @@ Implemented in P08 (`backend/src/modules/maintenance-requests/`):
   - `startMaintenanceWork` (`POST /api/v1/requests/:requestId/start`): transitions `ASSIGNED → IN_PROGRESS`, records `RequestStatusHistory`, and logs `REQUEST_WORK_STARTED`.
   - `resolveMaintenanceRequest` (`POST /api/v1/requests/:requestId/resolve`): validates required `resolutionNotes`, transitions `IN_PROGRESS → RESOLVED` (keeping `closedAt: null` so `RESOLVED` is distinct from `CLOSED`), records `RequestStatusHistory`, and logs `REQUEST_RESOLVED`.
 
+Implemented in P09 (`frontend/src/`):
+- Centralized API client (`frontend/src/lib/api.ts`) connecting all authentication, profile, user directory, technician invitation, reference data, maintenance request, and request workflow endpoints.
+- Role-specific UI components and screens:
+  - `RequestsPage.tsx`: unified role-aware maintenance requests screen supporting `STUDENT_STAFF` request submission and eligible pre-work cancellation, filtering, pagination, and detail inspection with status and assignment history.
+  - `AdminRequestWorkflowPanel.tsx`: administrative workflow controls for `review`, `approve`, `reject`, `priority` (`LOW`, `MEDIUM`, `HIGH`, `URGENT`), active technician `assign` and `reassign`, and resolved work verification/closure (`close`).
+  - `TechnicianWorkflowPanel.tsx`: assigned-technician workflow controls for `start` and `resolve` (with required `resolutionNotes` validation) that strictly omit all reporter identity fields.
+  - `AdminUsersPage.tsx` and `AcceptInvitationPage.tsx`: administrator technician invitation creation, user account status management, and single-use invitation token validation/acceptance.
+  - `ProfilePage.tsx`: session verification (`GET /api/v1/auth/me`) and display name updates (`PATCH /api/v1/users/me`).
+
 ## 10. Testing Architecture
 
 Use:
