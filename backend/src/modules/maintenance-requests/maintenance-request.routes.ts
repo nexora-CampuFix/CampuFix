@@ -4,13 +4,11 @@ import {
   handleApproveRequest,
   handleAssignTechnician,
   handleCancelRequest,
-  handleCloseRequest,
   handleCreateRequest,
   handleGetRequestAssignmentHistory,
   handleGetRequestById,
   handleGetRequestStatusHistory,
   handleListRequests,
-  handleReassignTechnician,
   handleRejectRequest,
   handleResolveRequest,
   handleReviewRequest,
@@ -36,11 +34,6 @@ maintenanceRequestsRouter.patch(
   handleUpdateRequestPriority
 );
 maintenanceRequestsRouter.post("/:requestId/assign", handleAssignTechnician);
-maintenanceRequestsRouter.post(
-  "/:requestId/reassign",
-  handleReassignTechnician
-);
-maintenanceRequestsRouter.post("/:requestId/close", handleCloseRequest);
 
 // Technician workflow transitions (assigned TECHNICIAN only)
 maintenanceRequestsRouter.post("/:requestId/start", handleStartWork);
