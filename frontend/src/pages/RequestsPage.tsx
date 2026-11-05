@@ -86,6 +86,7 @@ export const RequestsPage: React.FC = () => {
     description?: string;
     campusId?: string;
     categoryId?: string;
+    blockId?: string;
   }>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
@@ -237,19 +238,19 @@ export const RequestsPage: React.FC = () => {
 
   const validateTitleField = (value: string): string | undefined => {
     const trimmed = value.trim();
-    if (!trimmed) {
-      return "Please enter a brief title describing the maintenance issue.";
+    if (trimmed.length < 5) {
+      return "Title must contain at least 5 characters."; 
     }
-    if (trimmed.length > 200) {
-      return "Title must not exceed 200 characters.";
+    if (trimmed.length > 120) {
+      return "Title must not exceed 120 characters.";
     }
     return undefined;
   };
 
   const validateDescriptionField = (value: string): string | undefined => {
     const trimmed = value.trim();
-    if (!trimmed) {
-      return "Please provide a description of the problem.";
+    if (trimmed.length < 20) {
+      return "Description must contain at least 20 characters.";
     }
     if (trimmed.length > 2000) {
       return "Description must not exceed 2000 characters.";
@@ -267,12 +268,14 @@ export const RequestsPage: React.FC = () => {
       description?: string;
       campusId?: string;
       categoryId?: string;
+      blockId?: string;
     } = {
       title: validateTitleField(title),
       description: validateDescriptionField(description),
       campusId: !locationSelection.campusId
         ? "Please select a campus."
         : undefined,
+      blockId: !locationSelection.blockId ? "Please select a building." : undefined,
       categoryId: !locationSelection.categoryId
         ? "Please select a maintenance category."
         : undefined
@@ -283,6 +286,7 @@ export const RequestsPage: React.FC = () => {
       nextErrors.title ||
       nextErrors.description ||
       nextErrors.campusId ||
+      nextErrors.blockId ||
       nextErrors.categoryId
     ) {
       return;
@@ -475,14 +479,15 @@ export const RequestsPage: React.FC = () => {
                   id={`${baseId}-title-hint`}
                   className="block text-xs text-slate-500 mb-1.5"
                 >
-                  Short summary of the problem (up to 200 characters).
+                  Short summary of the problem (5–120 characters).
                 </span>
                 <input
                   id={`${baseId}-title`}
                   name="title"
                   type="text"
                   required
-                  maxLength={200}
+                  maxLength={120}
+                  minLength={5}
                   value={title}
                   aria-invalid={fieldErrors.title ? "true" : undefined}
                   aria-describedby={
@@ -534,6 +539,7 @@ export const RequestsPage: React.FC = () => {
                   rows={3}
                   required
                   maxLength={2000}
+                  minLength={20}
                   value={description}
                   aria-invalid={fieldErrors.description ? "true" : undefined}
                   aria-describedby={
