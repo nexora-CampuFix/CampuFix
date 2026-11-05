@@ -696,7 +696,7 @@ export async function approveMaintenanceRequest(
 }
 
 /**
- * Administrative action: Rejects a SUBMITTED or UNDER_REVIEW request (`-> REJECTED`).
+ * Administrative action: Rejects an UNDER_REVIEW request (`-> REJECTED`).
  */
 export async function rejectMaintenanceRequest(
   actor: UserProfile,
@@ -758,7 +758,7 @@ export async function rejectMaintenanceRequest(
 }
 
 /**
- * Administrative action: Sets or updates the priority (`LOW | MEDIUM | HIGH | URGENT`)
+ * Administrative action: Sets or updates the priority (`LOW | MEDIUM | HIGH`)
  * of an active maintenance request.
  */
 export async function updateMaintenanceRequestPriority(
@@ -942,7 +942,7 @@ export async function startMaintenanceWork(
 /**
  * Technician action: Records resolution notes and marks an IN_PROGRESS request as RESOLVED.
  * Only the currently assigned technician may perform this action.
- * Note: RESOLVED is NOT CLOSED; closure requires separate administrator verification.
+ * RESOLVED is the final successful terminal state.
  */
 export async function resolveMaintenanceRequest(
   actor: UserProfile,
@@ -1005,70 +1005,4 @@ export async function resolveMaintenanceRequest(
 
   return toTechnicianMaintenanceRequestDto(updated);
 }
-
-/**
- * Administrative action: Verifies resolved work and closes a RESOLVED request (`RESOLVED -> CLOSED`).
- * Only an administrator may close resolved work.
- */
-export async function closeMaintenanceRequest(
-  actor: UserProfile,
-  requestId: string,
-  input?: CloseMaintenanceRequestInput
-): Promise<AdminMaintenanceRequestDto> {
-  assertAdminWorkflowAccess(actor);
-  const target = await getRequestAccessTargetOrThrow(requestId);
-
-  if (target.status !== RequestStatus.RESOLVED) {
-    throw new AppError(
-      `Request can only be closed when status is RESOLVED (current status: ${target.status})`,
-      400,
-      "INVALID_STATUS_TRANSITION"
-    );
-  }
-
-  const closedAt = new Date();
-  const note = input?.note ?? "Verified and closed by administrator";
-
-  const updated = await prisma.$transaction(async (tx) => {
-    const transition = await tx.maintenanceRequest.updateMany({
-      where: { id: requestId, status: target.status },
-      data: {
-        status: RequestStatus.CLOSED,
-        closedAt
-      }
-    });
-    if (transition.count !== 1) {
-      throw new AppError("Request changed before this operation completed", 409, "STALE_REQUEST_STATE");
-    }
-
-    await tx.requestStatusHistory.create({
-      data: {
-        requestId,
-        actorUserId: actor.id,
-        previousStatus: RequestStatus.RESOLVED,
-        newStatus: RequestStatus.CLOSED,
-        note
-      }
-    });
-
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: ADMIN_REQUEST_SELECT
-    });
-  });
-
-  await recordAuditLog({
-    actorUserId: actor.id,
-    action: "REQUEST_CLOSED",
-    targetType: "MaintenanceRequest",
-    targetId: updated.id,
-    metadata: {
-      previousStatus: RequestStatus.RESOLVED,
-      newStatus: RequestStatus.CLOSED
-    }
-  });
-
-  return toAdminMaintenanceRequestDto(updated);
-}
-
 
