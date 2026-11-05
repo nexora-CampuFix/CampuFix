@@ -8,10 +8,8 @@ import {
   approveMaintenanceRequestSchema,
   assignTechnicianSchema,
   cancelMaintenanceRequestSchema,
-  closeMaintenanceRequestSchema,
   createMaintenanceRequestSchema,
   listRequestsQuerySchema,
-  reassignTechnicianSchema,
   rejectMaintenanceRequestSchema,
   requestIdParamSchema,
   resolveMaintenanceRequestSchema,
@@ -24,13 +22,11 @@ import {
   assertAssignedTechnicianForRequest,
   assignTechnicianToRequest,
   cancelMaintenanceRequest,
-  closeMaintenanceRequest,
   createMaintenanceRequest,
   getAccessibleRequestAssignmentHistory,
   getAccessibleRequestById,
   getAccessibleRequestStatusHistory,
   listAccessibleRequests,
-  reassignTechnicianForRequest,
   rejectMaintenanceRequest,
   resolveMaintenanceRequest,
   reviewMaintenanceRequest,
@@ -194,32 +190,6 @@ export async function handleAssignTechnician(
   }
 }
 
-export async function handleReassignTechnician(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const actor = getAuthenticatedProfile(req);
-    const { requestId } = requestIdParamSchema.parse(req.params);
-    assertAdminWorkflowAccess(actor);
-    const input = reassignTechnicianSchema.parse(req.body ?? {});
-    const requestDto = await reassignTechnicianForRequest(
-      actor,
-      requestId,
-      input
-    );
-
-    res.status(200).json({
-      data: {
-        request: requestDto
-      }
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
 export async function handleStartWork(
   req: Request,
   res: Response,
@@ -253,28 +223,6 @@ export async function handleResolveRequest(
     await assertAssignedTechnicianForRequest(actor, requestId);
     const input = resolveMaintenanceRequestSchema.parse(req.body ?? {});
     const requestDto = await resolveMaintenanceRequest(actor, requestId, input);
-
-    res.status(200).json({
-      data: {
-        request: requestDto
-      }
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function handleCloseRequest(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const actor = getAuthenticatedProfile(req);
-    const { requestId } = requestIdParamSchema.parse(req.params);
-    assertAdminWorkflowAccess(actor);
-    const input = closeMaintenanceRequestSchema.parse(req.body ?? {});
-    const requestDto = await closeMaintenanceRequest(actor, requestId, input);
 
     res.status(200).json({
       data: {
