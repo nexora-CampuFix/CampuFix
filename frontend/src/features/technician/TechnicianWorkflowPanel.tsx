@@ -77,7 +77,7 @@ export const TechnicianWorkflowPanel: React.FC<
       setResolveStatusNote("");
       onRequestUpdated(
         updated,
-        `Request "${updated.title}" marked as RESOLVED. An administrator will verify and close the request.`
+        `Request "${updated.title}" marked as RESOLVED. The request is now in its final successful state.`
       );
     } catch (err: unknown) {
       setActionError(
@@ -142,8 +142,7 @@ export const TechnicianWorkflowPanel: React.FC<
               id={`${baseId}-start-note-hint`}
               className="block text-xs text-slate-500"
             >
-              Once started, the request moves to IN_PROGRESS and can no longer
-              be cancelled by the submitter.
+              The request moves to IN_PROGRESS. Requester changes were locked at approval.
             </span>
             <input
               id={`${baseId}-start-note`}
@@ -269,7 +268,7 @@ export const TechnicianWorkflowPanel: React.FC<
       {request.status === "RESOLVED" && (
         <div className="p-4 rounded-md bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
           <div className="font-semibold">
-            Work Marked RESOLVED — Awaiting Administrator Verification
+            Work RESOLVED — Final Status
           </div>
           <div>
             <strong>Recorded Resolution Notes:</strong>{" "}
@@ -283,23 +282,6 @@ export const TechnicianWorkflowPanel: React.FC<
         </div>
       )}
 
-      {request.status === "CLOSED" && (
-        <div className="p-4 rounded-md bg-slate-100 border border-slate-200 text-xs text-slate-800 space-y-1">
-          <div className="font-semibold">
-            Request Verified and CLOSED by Administrator
-          </div>
-          {request.resolutionNotes && (
-            <div>
-              <strong>Resolution Notes:</strong> {request.resolutionNotes}
-            </div>
-          )}
-          {request.closedAt && (
-            <div className="text-slate-600">
-              Closed at: {new Date(request.closedAt).toLocaleString()}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 };
