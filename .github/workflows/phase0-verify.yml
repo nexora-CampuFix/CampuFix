@@ -30,7 +30,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - name: Database-independent regression tests only
-        run: npx vitest run tests/beta-request-validation.test.ts tests/beta-identity-binding.test.ts tests/beta-workflow-guards.test.ts tests/beta-stale-lifecycle.test.ts tests/beta-default-priority.test.ts
+        run: npx vitest run tests/beta-request-validation.test.ts tests/beta-identity-binding.test.ts tests/beta-workflow-guards.test.ts tests/beta-stale-lifecycle.test.ts tests/beta-default-priority.test.ts tests/beta-admin-bootstrap.test.ts
 
   frontend-static:
     runs-on: ubuntu-latest
