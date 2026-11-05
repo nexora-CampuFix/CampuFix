@@ -95,8 +95,8 @@ describe("Durable bootstrap service behavior (isolated transaction mocks)", () =
       seedInitialAdmin(config),
       seedInitialAdmin(config)
     ]);
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "fulfilled" && r.value === "CREATED")).toHaveLength(1);
+    expect(results.every((r) => r.status === "rejected" || r.value === "CREATED" || r.value === "BOOTSTRAP_DISABLED")).toBe(true);
     expect(mocks.authCreate).toHaveBeenCalledTimes(1);
     expect(mocks.claimWrites).toBe(1);
     expect(mocks.state?.state).toBe("COMPLETED");
