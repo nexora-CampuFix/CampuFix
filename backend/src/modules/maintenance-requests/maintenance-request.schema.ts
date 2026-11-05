@@ -15,7 +15,7 @@ export const requestIdParamSchema = z.object({
 
 export const listRequestsQuerySchema = z.object({
   status: z.nativeEnum(RequestStatus).optional(),
-  priority: z.nativeEnum(RequestPriority).optional(),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH"]).optional(),
   campusId: z.string().uuid("campusId must be a valid UUID").optional(),
   blockId: z.string().uuid("blockId must be a valid UUID").optional(),
   floorId: z.string().uuid("floorId must be a valid UUID").optional(),
@@ -43,12 +43,12 @@ export const createMaintenanceRequestSchema = z.object({
   title: z
     .string()
     .trim()
-    .min(1, "Title is required")
-    .max(200, "Title must not exceed 200 characters"),
+    .min(5, "Title must contain at least 5 characters")
+    .max(120, "Title must not exceed 120 characters"),
   description: z
     .string()
     .trim()
-    .min(1, "Description is required")
+    .min(20, "Description must contain at least 20 characters")
     .max(2000, "Description must not exceed 2000 characters"),
   categoryId: z
     .string()
@@ -56,7 +56,7 @@ export const createMaintenanceRequestSchema = z.object({
   campusId: z
     .string()
     .uuid("campusId must be a valid UUID"),
-  blockId: optionalNullableUuid,
+  blockId: z.string().uuid("Building is required and must be a valid UUID"),
   floorId: optionalNullableUuid,
   roomId: optionalNullableUuid,
   additionalLocationDetails: z
@@ -145,7 +145,7 @@ export type RejectMaintenanceRequestInput = z.infer<
 >;
 
 export const updateRequestPrioritySchema = z.object({
-  priority: z.nativeEnum(RequestPriority)
+  priority: z.enum(["LOW", "MEDIUM", "HIGH"])
 });
 
 export type UpdateRequestPriorityInput = z.infer<
