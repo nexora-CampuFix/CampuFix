@@ -4,7 +4,7 @@ Scope: frozen Beta 1.0, repository-only remediation and read-only production met
 
 ## 0. CI provenance
 
-GitHub Actions run [42088703122](https://github.com/nexora-CampuFix/CampuFix/actions/runs/42088703122) completed successfully at `06e58d091e614f359de8ca63bf637c714eaa9eb4`. This is the direct parent of `6fc135aef34011512fc103537ac311a88d6a809a`; the only later change was adding `docs/PHASE0_PO_REVIEW_HANDOFF.md`. A fresh workflow run is required for any new code commits made after that evidence.
+GitHub Actions run [42088703122](https://github.com/nexora-CampuFix/CampuFix/actions/runs/42088703122) completed successfully at `06e58d091e614f359de8ca63bf637c714eaa9eb4`. This is the direct parent of `6fc135aef34011512fc103537ac311a88d6a809a`; the only later change was adding `docs/PHASE0_PO_REVIEW_HANDOFF.md`. A subsequent GitHub Actions run [42088785426](https://github.com/nexora-CampuFix/CampuFix/actions/runs/42088785426) also passed at documentation-only HEAD `6fc135aef34011512fc103537ac311a88d6a809a`. After the targeted bootstrap changes, run [42089357449](https://github.com/nexora-CampuFix/CampuFix/actions/runs/42089357449) passed at code commit `67dac850ba55c656e97c6b35a18d62999a4d3989`: backend/frontend `npm ci`, backend `prisma generate`, both `typecheck`, both `build`, and six explicitly selected database-independent Vitest files. Subsequent commits add this evidence document only. This is not real database/Auth integration verification.
 
 ## Gate 0A — Migration provenance and recoverability: BLOCKED
 
