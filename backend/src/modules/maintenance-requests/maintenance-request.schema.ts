@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RequestPriority, RequestStatus } from "@prisma/client";
+
 
 const optionalNullableUuid = z
   .preprocess(
@@ -14,7 +14,7 @@ export const requestIdParamSchema = z.object({
 });
 
 export const listRequestsQuerySchema = z.object({
-  status: z.nativeEnum(RequestStatus).optional(),
+  status: z.enum(["SUBMITTED", "UNDER_REVIEW", "APPROVED", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "REJECTED", "CANCELLED"]).optional(),
   priority: z.enum(["LOW", "MEDIUM", "HIGH"]).optional(),
   campusId: z.string().uuid("campusId must be a valid UUID").optional(),
   blockId: z.string().uuid("blockId must be a valid UUID").optional(),
@@ -123,7 +123,7 @@ export type ReviewMaintenanceRequestInput = z.infer<
 export const approveMaintenanceRequestSchema = z
   .object({
     note: optionalWorkflowNoteField,
-    priority: z.nativeEnum(RequestPriority).optional()
+    priority: z.enum(["LOW", "MEDIUM", "HIGH"]).optional()
   })
   .optional()
   .default({ note: null });
