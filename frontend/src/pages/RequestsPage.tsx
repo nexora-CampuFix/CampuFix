@@ -33,12 +33,11 @@ const STATUS_OPTIONS: RequestStatus[] = [
   "ASSIGNED",
   "IN_PROGRESS",
   "RESOLVED",
-  "CLOSED",
   "REJECTED",
   "CANCELLED"
 ];
 
-const PRIORITY_OPTIONS: RequestPriority[] = ["LOW", "MEDIUM", "HIGH", "URGENT"];
+const PRIORITY_OPTIONS: RequestPriority[] = ["LOW", "MEDIUM", "HIGH"];
 
 function getStatusBadgeClass(status: RequestStatus): string {
   switch (status) {
@@ -54,8 +53,6 @@ function getStatusBadgeClass(status: RequestStatus): string {
       return "bg-blue-100 text-blue-800";
     case "RESOLVED":
       return "bg-emerald-100 text-emerald-800";
-    case "CLOSED":
-      return "bg-slate-200 text-slate-800";
     case "REJECTED":
       return "bg-rose-100 text-rose-800";
     case "CANCELLED":
@@ -406,7 +403,7 @@ export const RequestsPage: React.FC = () => {
             {isStudentStaff &&
               "Submit new campus maintenance requests, track your submitted requests, and cancel eligible requests before work starts."}
             {isAdmin &&
-              "Review, approve or reject, prioritize, assign or reassign technicians, verify resolved work, and close campus maintenance requests."}
+              "Review, approve or reject, prioritize, assign technicians, and track resolved campus maintenance requests."}
             {isTechnician &&
               "View maintenance requests assigned to you, start maintenance work, and record resolution notes."}
           </p>
