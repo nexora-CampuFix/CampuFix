@@ -568,20 +568,6 @@ export async function assignTechnicianToRequest(
   return data.request;
 }
 
-export async function reassignTechnicianForRequest(
-  requestId: string,
-  payload: { technicianId: string; note?: string | null }
-): Promise<MaintenanceRequestItem> {
-  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
-    `/api/v1/requests/${encodeURIComponent(requestId)}/reassign`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload)
-    }
-  );
-  return data.request;
-}
-
 export async function startMaintenanceWork(
   requestId: string,
   payload: { note?: string | null } = {}
@@ -602,20 +588,6 @@ export async function resolveMaintenanceRequest(
 ): Promise<MaintenanceRequestItem> {
   const data = await apiRequest<{ request: MaintenanceRequestItem }>(
     `/api/v1/requests/${encodeURIComponent(requestId)}/resolve`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload)
-    }
-  );
-  return data.request;
-}
-
-export async function closeMaintenanceRequest(
-  requestId: string,
-  payload: { note?: string | null } = {}
-): Promise<MaintenanceRequestItem> {
-  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
-    `/api/v1/requests/${encodeURIComponent(requestId)}/close`,
     {
       method: "POST",
       body: JSON.stringify(payload)
