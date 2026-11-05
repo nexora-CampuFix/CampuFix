@@ -52,7 +52,7 @@ export const AdminRequestWorkflowPanel: React.FC<
   const [rejectReason, setRejectReason] = useState("");
   const [workflowBusy, setWorkflowBusy] = useState(false);
 
-  // Assignment state (only APPROVED requests can be assigned).
+  // Assignment state
   const [technicianId, setTechnicianId] = useState(activeTechnicians[0]?.id ?? "");
   const [assignNote, setAssignNote] = useState("");
   const [technicianFieldError, setTechnicianFieldError] = useState<
@@ -272,6 +272,49 @@ export const AdminRequestWorkflowPanel: React.FC<
       {/* 2. Review & Reject when SUBMITTED */}
       {request.status === "SUBMITTED" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <form
+            method="post"
+            action={`/api/v1/requests/${request.id}/review`}
+            onSubmit={(e) => void handleReviewSubmit(e)}
+            className="bg-white p-4 rounded-md border border-slate-200 space-y-3"
+          >
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-semibold text-slate-900">
+                Step 1: Begin Administrative Review
+              </legend>
+              <label
+                htmlFor={`${baseId}-review-note`}
+                className="block text-xs font-medium text-slate-700"
+              >
+                Review Note (Optional)
+              </label>
+              <span
+                id={`${baseId}-review-note-hint`}
+                className="block text-xs text-slate-500"
+              >
+                Transitions status from SUBMITTED to UNDER_REVIEW.
+              </span>
+              <input
+                id={`${baseId}-review-note`}
+                name="note"
+                type="text"
+                maxLength={1000}
+                value={reviewNote}
+                aria-describedby={`${baseId}-review-note-hint`}
+                onChange={(e) => setReviewNote(e.target.value)}
+                className="w-full min-h-12 px-3 py-2 text-base rounded border border-slate-300 text-slate-900"
+              />
+            </fieldset>
+            <button
+              type="submit"
+              disabled={workflowBusy}
+              className="w-full min-h-12 px-4 py-2 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold disabled:opacity-50"
+            >
+              {workflowBusy
+                ? "Updating Status..."
+                : "Mark Request Under Review"}
+            </button>
+          </form>
 
         </div>
       )}
