@@ -12,9 +12,7 @@ export type RequestPriority = "LOW" | "MEDIUM" | "HIGH";
 
 export const CANCELLABLE_STATUSES: ReadonlyArray<RequestStatus> = [
   "SUBMITTED",
-  "UNDER_REVIEW",
-  "APPROVED",
-  "ASSIGNED"
+  "UNDER_REVIEW"
 ];
 
 export const PRIORITY_EDITABLE_STATUSES: ReadonlyArray<RequestStatus> = [
