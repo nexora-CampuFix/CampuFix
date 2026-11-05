@@ -57,7 +57,7 @@ export async function seedInitialAdmin(config: AdminSeedConfig): Promise<AdminSe
   // An existing non-admin installation is not a fresh installation; never
   // reactivate bootstrap merely because its active Admin count is zero.
   const claimed = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(20261105, 1)`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(20261105, 1) IS NULL AS locked`;
 
     const previous = await tx.adminBootstrapState.findUnique({ where: { id: 1 } });
     if (previous) {
