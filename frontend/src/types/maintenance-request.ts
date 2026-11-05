@@ -5,11 +5,10 @@ export type RequestStatus =
   | "ASSIGNED"
   | "IN_PROGRESS"
   | "RESOLVED"
-  | "CLOSED"
   | "REJECTED"
   | "CANCELLED";
 
-export type RequestPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+export type RequestPriority = "LOW" | "MEDIUM" | "HIGH";
 
 export const CANCELLABLE_STATUSES: ReadonlyArray<RequestStatus> = [
   "SUBMITTED",
