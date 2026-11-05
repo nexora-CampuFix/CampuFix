@@ -159,13 +159,6 @@ export const assignTechnicianSchema = z.object({
 
 export type AssignTechnicianInput = z.infer<typeof assignTechnicianSchema>;
 
-export const reassignTechnicianSchema = z.object({
-  technicianId: z.string().uuid("technicianId must be a valid UUID"),
-  note: optionalWorkflowNoteField
-});
-
-export type ReassignTechnicianInput = z.infer<typeof reassignTechnicianSchema>;
-
 export const startMaintenanceWorkSchema = z
   .object({
     note: optionalWorkflowNoteField
@@ -190,16 +183,6 @@ export type ResolveMaintenanceRequestInput = z.infer<
   typeof resolveMaintenanceRequestSchema
 >;
 
-export const closeMaintenanceRequestSchema = z
-  .object({
-    note: optionalWorkflowNoteField
-  })
-  .optional()
-  .default({ note: null });
-
-export type CloseMaintenanceRequestInput = z.infer<
-  typeof closeMaintenanceRequestSchema
->;
 
 
 
