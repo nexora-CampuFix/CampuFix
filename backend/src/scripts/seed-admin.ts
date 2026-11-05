@@ -23,6 +23,8 @@ async function main(): Promise<void> {
   console.log(
     outcome === "CREATED"
       ? "Initial administrator created."
+      : outcome === "BOOTSTRAP_DISABLED"
+      ? "Initial administrator bootstrap is permanently disabled. Use privileged operational recovery if no active administrator remains."
       : "An administrator already exists. Nothing was changed."
   );
 }
