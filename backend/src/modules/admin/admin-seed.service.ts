@@ -80,6 +80,15 @@ export async function seedInitialAdmin(config: AdminSeedConfig): Promise<AdminSe
           completedAt: new Date()
         }
       });
+      await tx.auditLog.create({
+        data: {
+          actorUserId: null,
+          action: "ADMIN_BOOTSTRAP_EXISTING_ADMIN_RECOGNIZED",
+          targetType: "UserProfile",
+          targetId: existingAdmin.id,
+          metadata: { bootstrap: false }
+        }
+      });
       return false;
     }
 
