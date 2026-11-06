@@ -82,9 +82,7 @@ export const ReferenceDataPage: React.FC = () => {
         if (ignore) return;
         setAdminCampuses(campusList);
         setAdminCategories(categoryList);
-        if (!selectedAdminCampusId && campusList[0]) {
-          setSelectedAdminCampusId(campusList[0].id);
-        }
+        setSelectedAdminCampusId((prev) => prev || campusList[0]?.id || "");
       })
       .catch((err: unknown) => {
         if (!ignore) {
@@ -102,64 +100,79 @@ export const ReferenceDataPage: React.FC = () => {
   }, [isAdmin, refreshTrigger]);
 
   useEffect(() => {
-    if (!isAdmin || !selectedAdminCampusId) {
-      setAdminBlocks([]);
-      setSelectedAdminBlockId("");
-      return;
-    }
     let ignore = false;
-    fetchCampusBlocks(selectedAdminCampusId, true)
-      .then((list) => {
+
+    async function loadAdminBlocks() {
+      if (!isAdmin || !selectedAdminCampusId) {
+        setAdminBlocks([]);
+        setSelectedAdminBlockId("");
+        return;
+      }
+      try {
+        const list = await fetchCampusBlocks(selectedAdminCampusId, true);
         if (ignore) return;
         setAdminBlocks(list);
-        if (!list.some((b) => b.id === selectedAdminBlockId)) {
-          setSelectedAdminBlockId(list[0]?.id ?? "");
-        }
-      })
-      .catch(() => {
+        setSelectedAdminBlockId((prev) =>
+          list.some((b) => b.id === prev) ? prev : list[0]?.id ?? ""
+        );
+      } catch {
         if (!ignore) setAdminBlocks([]);
-      });
+      }
+    }
+
+    void loadAdminBlocks();
+
     return () => {
       ignore = true;
     };
   }, [isAdmin, selectedAdminCampusId, refreshTrigger]);
 
   useEffect(() => {
-    if (!isAdmin || !selectedAdminBlockId) {
-      setAdminFloors([]);
-      setSelectedAdminFloorId("");
-      return;
-    }
     let ignore = false;
-    fetchBlockFloors(selectedAdminBlockId, true)
-      .then((list) => {
+
+    async function loadAdminFloors() {
+      if (!isAdmin || !selectedAdminBlockId) {
+        setAdminFloors([]);
+        setSelectedAdminFloorId("");
+        return;
+      }
+      try {
+        const list = await fetchBlockFloors(selectedAdminBlockId, true);
         if (ignore) return;
         setAdminFloors(list);
-        if (!list.some((f) => f.id === selectedAdminFloorId)) {
-          setSelectedAdminFloorId(list[0]?.id ?? "");
-        }
-      })
-      .catch(() => {
+        setSelectedAdminFloorId((prev) =>
+          list.some((f) => f.id === prev) ? prev : list[0]?.id ?? ""
+        );
+      } catch {
         if (!ignore) setAdminFloors([]);
-      });
+      }
+    }
+
+    void loadAdminFloors();
+
     return () => {
       ignore = true;
     };
   }, [isAdmin, selectedAdminBlockId, refreshTrigger]);
 
   useEffect(() => {
-    if (!isAdmin || !selectedAdminFloorId) {
-      setAdminRooms([]);
-      return;
-    }
     let ignore = false;
-    fetchFloorRooms(selectedAdminFloorId, true)
-      .then((list) => {
+
+    async function loadAdminRooms() {
+      if (!isAdmin || !selectedAdminFloorId) {
+        setAdminRooms([]);
+        return;
+      }
+      try {
+        const list = await fetchFloorRooms(selectedAdminFloorId, true);
         if (!ignore) setAdminRooms(list);
-      })
-      .catch(() => {
+      } catch {
         if (!ignore) setAdminRooms([]);
-      });
+      }
+    }
+
+    void loadAdminRooms();
+
     return () => {
       ignore = true;
     };

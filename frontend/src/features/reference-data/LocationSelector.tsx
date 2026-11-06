@@ -51,14 +51,15 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
   // Load campuses & categories
   useEffect(() => {
     let ignore = false;
-    setLoadingInitial(true);
-    setLoadError(null);
 
-    Promise.all([
-      fetchCampuses(false),
-      showCategorySelect ? fetchCategories(false) : Promise.resolve([])
-    ])
-      .then(([campusList, categoryList]) => {
+    async function loadInitialReferenceData() {
+      setLoadingInitial(true);
+      setLoadError(null);
+      try {
+        const [campusList, categoryList] = await Promise.all([
+          fetchCampuses(false),
+          showCategorySelect ? fetchCategories(false) : Promise.resolve([])
+        ]);
         if (ignore) return;
         setCampuses(campusList);
         setCategories(categoryList);
@@ -69,11 +70,15 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
             : campusList[0]?.id ?? "";
 
         const nextCategoryId =
-          value.categoryId && categoryList.some((c) => c.id === value.categoryId)
+          value.categoryId &&
+          categoryList.some((c) => c.id === value.categoryId)
             ? value.categoryId
             : categoryList[0]?.id ?? "";
 
-        if (nextCampusId !== value.campusId || nextCategoryId !== value.categoryId) {
+        if (
+          nextCampusId !== value.campusId ||
+          nextCategoryId !== value.categoryId
+        ) {
           onChange({
             ...value,
             campusId: nextCampusId,
@@ -83,50 +88,56 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
             categoryId: nextCategoryId
           });
         }
-      })
-      .catch((err: unknown) => {
+      } catch (err: unknown) {
         if (!ignore) {
           setLoadError(
-            err instanceof Error ? err.message : "Failed to load reference data"
+            err instanceof Error
+              ? err.message
+              : "Failed to load reference data"
           );
         }
-      })
-      .finally(() => {
+      } finally {
         if (!ignore) {
           setLoadingInitial(false);
         }
-      });
+      }
+    }
+
+    void loadInitialReferenceData();
 
     return () => {
       ignore = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTrigger, showCategorySelect]);
 
   // Load blocks when campus changes
   useEffect(() => {
-    if (!value.campusId) {
-      setBlocks([]);
-      return;
-    }
-
     let ignore = false;
-    setLoadingBlocks(true);
-    fetchCampusBlocks(value.campusId, false)
-      .then((blockList) => {
+
+    async function loadBlocksForCampus() {
+      if (!value.campusId) {
+        setBlocks([]);
+        return;
+      }
+      setLoadingBlocks(true);
+      try {
+        const blockList = await fetchCampusBlocks(value.campusId, false);
         if (!ignore) {
           setBlocks(blockList);
         }
-      })
-      .catch(() => {
+      } catch {
         if (!ignore) {
           setBlocks([]);
         }
-      })
-      .finally(() => {
+      } finally {
         if (!ignore) {
           setLoadingBlocks(false);
         }
-      });
+      }
+    }
+
+    void loadBlocksForCampus();
 
     return () => {
       ignore = true;
@@ -135,29 +146,31 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
 
   // Load floors when block changes
   useEffect(() => {
-    if (!value.blockId) {
-      setFloors([]);
-      return;
-    }
-
     let ignore = false;
-    setLoadingFloors(true);
-    fetchBlockFloors(value.blockId, false)
-      .then((floorList) => {
+
+    async function loadFloorsForBlock() {
+      if (!value.blockId) {
+        setFloors([]);
+        return;
+      }
+      setLoadingFloors(true);
+      try {
+        const floorList = await fetchBlockFloors(value.blockId, false);
         if (!ignore) {
           setFloors(floorList);
         }
-      })
-      .catch(() => {
+      } catch {
         if (!ignore) {
           setFloors([]);
         }
-      })
-      .finally(() => {
+      } finally {
         if (!ignore) {
           setLoadingFloors(false);
         }
-      });
+      }
+    }
+
+    void loadFloorsForBlock();
 
     return () => {
       ignore = true;
@@ -166,29 +179,31 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
 
   // Load rooms when floor changes
   useEffect(() => {
-    if (!value.floorId) {
-      setRooms([]);
-      return;
-    }
-
     let ignore = false;
-    setLoadingRooms(true);
-    fetchFloorRooms(value.floorId, false)
-      .then((roomList) => {
+
+    async function loadRoomsForFloor() {
+      if (!value.floorId) {
+        setRooms([]);
+        return;
+      }
+      setLoadingRooms(true);
+      try {
+        const roomList = await fetchFloorRooms(value.floorId, false);
         if (!ignore) {
           setRooms(roomList);
         }
-      })
-      .catch(() => {
+      } catch {
         if (!ignore) {
           setRooms([]);
         }
-      })
-      .finally(() => {
+      } finally {
         if (!ignore) {
           setLoadingRooms(false);
         }
-      });
+      }
+    }
+
+    void loadRoomsForFloor();
 
     return () => {
       ignore = true;

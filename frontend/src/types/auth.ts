@@ -34,3 +34,19 @@ export interface MeResponseData {
   user: UserProfile;
 }
 
+export interface InvitationItem {
+  id: string;
+  email: string;
+  role: UserRole;
+  status: "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED";
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface CreateInvitationResponseData {
+  invitation: InvitationItem;
+  emailDelivery: "SENT" | "FAILED" | "NOT_CONFIGURED";
+  inviteUrl?: string;
+}
+
+

@@ -93,6 +93,11 @@ export const REASSIGNABLE_REQUEST_STATUSES: ReadonlyArray<RequestStatus> = [
   RequestStatus.IN_PROGRESS
 ];
 
+const TX_OPTIONS = {
+  maxWait: 15000,
+  timeout: 30000
+} as const;
+
 export interface PaginatedRequestsResult {
   requests: RoleSpecificMaintenanceRequestDto[];
   meta: {
@@ -209,7 +214,7 @@ export async function createMaintenanceRequest(
     additionalLocationDetails: input.additionalLocationDetails ?? null
   });
 
-  const created = await prisma.$transaction(async (tx) => {
+  const createdId = await prisma.$transaction(async (tx) => {
     const reqRow = await tx.maintenanceRequest.create({
       data: {
         title: input.title,
@@ -238,10 +243,12 @@ export async function createMaintenanceRequest(
       }
     });
 
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: reqRow.id },
-      select: STUDENT_REQUEST_SELECT
-    });
+    return reqRow.id;
+  }, TX_OPTIONS);
+
+  const created = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: createdId },
+    select: STUDENT_REQUEST_SELECT
   });
 
   await recordAuditLog({
@@ -284,7 +291,7 @@ export async function cancelMaintenanceRequest(
 
   const note = input?.note ?? "Cancelled by requester";
 
-  const updated = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: requestId },
       data: {
@@ -301,11 +308,11 @@ export async function cancelMaintenanceRequest(
         note
       }
     });
+  }, TX_OPTIONS);
 
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: STUDENT_REQUEST_SELECT
-    });
+  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: STUDENT_REQUEST_SELECT
   });
 
   await recordAuditLog({
@@ -599,7 +606,7 @@ export async function reviewMaintenanceRequest(
 
   const note = input?.note ?? "Moved to Under Review";
 
-  const updated = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: requestId },
       data: {
@@ -616,11 +623,11 @@ export async function reviewMaintenanceRequest(
         note
       }
     });
+  }, TX_OPTIONS);
 
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: ADMIN_REQUEST_SELECT
-    });
+  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: ADMIN_REQUEST_SELECT
   });
 
   await recordAuditLog({
@@ -658,7 +665,7 @@ export async function approveMaintenanceRequest(
 
   const note = input?.note ?? "Request approved";
 
-  const updated = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: requestId },
       data: {
@@ -676,11 +683,11 @@ export async function approveMaintenanceRequest(
         note
       }
     });
+  }, TX_OPTIONS);
 
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: ADMIN_REQUEST_SELECT
-    });
+  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: ADMIN_REQUEST_SELECT
   });
 
   await recordAuditLog({
@@ -719,7 +726,7 @@ export async function rejectMaintenanceRequest(
 
   const note = input?.note ?? input?.reason ?? "Request rejected";
 
-  const updated = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: requestId },
       data: {
@@ -736,11 +743,11 @@ export async function rejectMaintenanceRequest(
         note
       }
     });
+  }, TX_OPTIONS);
 
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: ADMIN_REQUEST_SELECT
-    });
+  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: ADMIN_REQUEST_SELECT
   });
 
   await recordAuditLog({
@@ -823,7 +830,7 @@ export async function assignTechnicianToRequest(
   const technician = await getActiveTechnicianOrThrow(input.technicianId);
   const note = input.note ?? `Assigned to technician ${technician.displayName}`;
 
-  const updated = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: requestId },
       data: {
@@ -850,11 +857,11 @@ export async function assignTechnicianToRequest(
         note
       }
     });
+  }, TX_OPTIONS);
 
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: ADMIN_REQUEST_SELECT
-    });
+  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: ADMIN_REQUEST_SELECT
   });
 
   await recordAuditLog({
@@ -909,7 +916,7 @@ export async function reassignTechnicianForRequest(
 
   const note = input.note ?? `Reassigned to technician ${technician.displayName}`;
 
-  const updated = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: requestId },
       data: {
@@ -936,11 +943,11 @@ export async function reassignTechnicianForRequest(
         note
       }
     });
+  }, TX_OPTIONS);
 
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: ADMIN_REQUEST_SELECT
-    });
+  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: ADMIN_REQUEST_SELECT
   });
 
   await recordAuditLog({
@@ -981,7 +988,7 @@ export async function startMaintenanceWork(
 
   const note = input?.note ?? "Technician started maintenance work";
 
-  const updated = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: requestId },
       data: {
@@ -998,11 +1005,11 @@ export async function startMaintenanceWork(
         note
       }
     });
+  }, TX_OPTIONS);
 
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: TECHNICIAN_REQUEST_SELECT
-    });
+  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: TECHNICIAN_REQUEST_SELECT
   });
 
   await recordAuditLog({
@@ -1043,7 +1050,7 @@ export async function resolveMaintenanceRequest(
   const resolvedAt = new Date();
   const note = input.note ?? input.resolutionNotes;
 
-  const updated = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: requestId },
       data: {
@@ -1062,11 +1069,11 @@ export async function resolveMaintenanceRequest(
         note
       }
     });
+  }, TX_OPTIONS);
 
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: TECHNICIAN_REQUEST_SELECT
-    });
+  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: TECHNICIAN_REQUEST_SELECT
   });
 
   await recordAuditLog({
@@ -1106,7 +1113,7 @@ export async function closeMaintenanceRequest(
   const closedAt = new Date();
   const note = input?.note ?? "Verified and closed by administrator";
 
-  const updated = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: requestId },
       data: {
@@ -1124,11 +1131,11 @@ export async function closeMaintenanceRequest(
         note
       }
     });
+  }, TX_OPTIONS);
 
-    return tx.maintenanceRequest.findUniqueOrThrow({
-      where: { id: requestId },
-      select: ADMIN_REQUEST_SELECT
-    });
+  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
+    where: { id: requestId },
+    select: ADMIN_REQUEST_SELECT
   });
 
   await recordAuditLog({

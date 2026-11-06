@@ -6,9 +6,11 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { StatusPage } from "./pages/StatusPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { AcceptInvitationPage } from "./pages/AcceptInvitationPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { ReferenceDataPage } from "./pages/ReferenceDataPage";
 import { RequestsPage } from "./pages/RequestsPage";
+import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
 export const App: React.FC = () => {
@@ -20,6 +22,10 @@ export const App: React.FC = () => {
             <Route index element={<StatusPage />} />
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
+            <Route
+              path="accept-invitation"
+              element={<AcceptInvitationPage />}
+            />
             <Route
               path="profile"
               element={
@@ -41,6 +47,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute>
                   <RequestsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/users"
+              element={
+                <ProtectedRoute>
+                  <AdminUsersPage />
                 </ProtectedRoute>
               }
             />

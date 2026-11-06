@@ -170,6 +170,18 @@ Implemented in P08 (`backend/src/modules/maintenance-requests/`):
   - `startMaintenanceWork` (`POST /api/v1/requests/:requestId/start`): transitions `ASSIGNED → IN_PROGRESS`, records `RequestStatusHistory`, and logs `REQUEST_WORK_STARTED`.
   - `resolveMaintenanceRequest` (`POST /api/v1/requests/:requestId/resolve`): validates required `resolutionNotes`, transitions `IN_PROGRESS → RESOLVED` (keeping `closedAt: null` so `RESOLVED` is distinct from `CLOSED`), records `RequestStatusHistory`, and logs `REQUEST_RESOLVED`.
 
+Implemented in P09 (`frontend/src/`):
+- Centralized API client (`frontend/src/lib/api.ts`) connecting all authentication, profile, user directory, technician invitation, reference data, maintenance request, and request workflow endpoints.
+- Role-specific UI components and screens:
+  - `RequestsPage.tsx`: unified role-aware maintenance requests screen supporting `STUDENT_STAFF` request submission and eligible pre-work cancellation, filtering, pagination, and detail inspection with status and assignment history.
+  - `AdminRequestWorkflowPanel.tsx`: administrative workflow controls for `review`, `approve`, `reject`, `priority` (`LOW`, `MEDIUM`, `HIGH`, `URGENT`), active technician `assign` and `reassign`, and resolved work verification/closure (`close`).
+  - `TechnicianWorkflowPanel.tsx`: assigned-technician workflow controls for `start` and `resolve` (with required `resolutionNotes` validation) that strictly omit all reporter identity fields.
+  - `AdminUsersPage.tsx` and `AcceptInvitationPage.tsx`: administrator technician invitation creation, user account status management, and single-use invitation token validation/acceptance.
+  - `ProfilePage.tsx`: session verification (`GET /api/v1/auth/me`) and display name updates (`PATCH /api/v1/users/me`).
+
+Implemented in P10 (`backend/tests/e2e-verification.test.ts` and `backend/internal/DEVELOPMENT_GUIDE.md`):
+- End-to-end verification test suite executing the full 16-step maintenance request lifecycle using separate real Supabase Auth accounts (`STUDENT_STAFF`, `ADMIN`, `TECHNICIAN A`, `TECHNICIAN B`, and a second `STUDENT_STAFF` account for cross-user access verification), alongside rejection, cancellation before work starts, technician reassignment, invalid transitions, account suspension, invalid tokens, unauthorized role access, and technician response privacy inspection.
+
 ## 10. Testing Architecture
 
 Use:

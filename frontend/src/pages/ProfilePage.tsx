@@ -1,16 +1,70 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { useAuth } from "../features/auth/AuthContext";
-import { fetchAuthenticatedProfile } from "../lib/api";
+import {
+  fetchAuthenticatedProfile,
+  updateOwnProfileDisplayName
+} from "../lib/api";
 
 export const ProfilePage: React.FC = () => {
   const { profile, logout, refreshProfile } = useAuth();
+  const baseId = useId();
   const [verifying, setVerifying] = useState(false);
   const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
+  const [editedDisplayName, setEditedDisplayName] = useState<string | null>(
+    null
+  );
+  const displayName = editedDisplayName ?? profile?.displayName ?? "";
+  const [displayNameError, setDisplayNameError] = useState<string | undefined>(
+    undefined
+  );
+  const [savingName, setSavingName] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   if (!profile) {
     return null;
   }
+
+  const validateDisplayName = (value: string): string | undefined => {
+    const trimmed = value.trim();
+    if (trimmed.length < 2) {
+      return "Display name must be at least 2 characters.";
+    }
+    if (trimmed.length > 100) {
+      return "Display name must not exceed 100 characters.";
+    }
+    return undefined;
+  };
+
+  const handleUpdateDisplayName = async (
+    e: React.FormEvent<HTMLFormElement>
+  ) => {
+    e.preventDefault();
+    setSaveSuccess(null);
+    setSaveError(null);
+    const err = validateDisplayName(displayName);
+    if (err) {
+      setDisplayNameError(err);
+      return;
+    }
+    setDisplayNameError(undefined);
+    setSavingName(true);
+
+    try {
+      const updated = await updateOwnProfileDisplayName(displayName.trim());
+      await refreshProfile();
+      setEditedDisplayName(null);
+      setSaveSuccess(`Display name updated to "${updated.displayName}".`);
+    } catch (err: unknown) {
+      setSaveError(
+        err instanceof Error ? err.message : "Failed to update display name"
+      );
+    } finally {
+      setSavingName(false);
+    }
+  };
 
   const handleVerifyToken = async () => {
     setVerifying(true);
@@ -132,6 +186,103 @@ export const ProfilePage: React.FC = () => {
         {verifyError && (
           <div className="p-3 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs">
             {verifyError}
+          </div>
+        )}
+      </div>
+
+      {/* Update Own Display Name Form */}
+      <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">
+            Update Display Name
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Updates your profile name via{" "}
+            <code className="bg-slate-100 px-1.5 py-0.5 rounded">
+              PATCH /api/v1/users/me
+            </code>{" "}
+            (role and account status remain read-only).
+          </p>
+        </div>
+
+        <form
+          method="post"
+          action="/api/v1/users/me"
+          onSubmit={(e) => void handleUpdateDisplayName(e)}
+          noValidate
+          className="space-y-4 max-w-md"
+        >
+          <div>
+            <label
+              htmlFor={`${baseId}-display-name`}
+              className="block text-sm font-medium text-slate-700 mb-1"
+            >
+              Display Name <span className="text-rose-600">*</span>
+            </label>
+            <span
+              id={`${baseId}-display-name-hint`}
+              className="block text-xs text-slate-500 mb-1.5"
+            >
+              Between 2 and 100 characters.
+            </span>
+            <input
+              id={`${baseId}-display-name`}
+              name="displayName"
+              type="text"
+              required
+              minLength={2}
+              maxLength={100}
+              autoComplete="name"
+              value={displayName}
+              aria-invalid={displayNameError ? "true" : undefined}
+              aria-describedby={
+                displayNameError
+                  ? `${baseId}-display-name-hint ${baseId}-display-name-error`
+                  : `${baseId}-display-name-hint`
+              }
+              onChange={(e) => {
+                setEditedDisplayName(e.target.value);
+                if (displayNameError) setDisplayNameError(undefined);
+              }}
+              onBlur={(e) => {
+                const err = validateDisplayName(e.target.value);
+                if (err) setDisplayNameError(err);
+              }}
+              className="w-full min-h-12 px-3 py-2 text-base rounded-md border border-slate-300 text-slate-900"
+            />
+            {displayNameError && (
+              <p
+                id={`${baseId}-display-name-error`}
+                className="mt-1 text-xs font-medium text-rose-700"
+              >
+                {displayNameError}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingName}
+            className="min-h-12 px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50"
+          >
+            {savingName ? "Saving Changes..." : "Save Display Name"}
+          </button>
+        </form>
+
+        <div role="status" aria-live="polite">
+          {saveSuccess && (
+            <div className="p-3 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
+              {saveSuccess}
+            </div>
+          )}
+        </div>
+
+        {saveError && (
+          <div
+            role="alert"
+            className="p-3 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs"
+          >
+            {saveError}
           </div>
         )}
       </div>

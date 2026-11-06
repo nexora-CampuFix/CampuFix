@@ -45,6 +45,14 @@ export const Layout: React.FC = () => {
                 >
                   Reference Data
                 </Link>
+                {profile.role === "ADMIN" && (
+                  <Link
+                    to="/admin/users"
+                    className="px-3 py-1.5 rounded-md text-sm font-medium hover:bg-indigo-800 transition"
+                  >
+                    Users &amp; Technicians
+                  </Link>
+                )}
                 <Link
                   to="/profile"
                   className="px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-800 hover:bg-indigo-700 transition"
@@ -91,7 +99,7 @@ export const Layout: React.FC = () => {
             System
           </p>
           <p className="text-xs text-slate-400">
-            Maintenance Requests Phase (P07)
+            Frontend API Integration Phase (P09)
           </p>
         </div>
       </footer>

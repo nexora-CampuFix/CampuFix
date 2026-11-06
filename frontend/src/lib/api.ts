@@ -1,9 +1,12 @@
 import { supabase } from "./supabase";
 import type {
-  UserProfile,
-  RegisterResponseData,
+  AccountStatus,
+  CreateInvitationResponseData,
   LoginResponseData,
-  MeResponseData
+  MeResponseData,
+  RegisterResponseData,
+  UserProfile,
+  UserRole
 } from "../types/auth";
 import type {
   Block,
@@ -14,11 +17,13 @@ import type {
   ValidatedLocationHierarchy
 } from "../types/reference-data";
 import type {
+  AssignmentHistoryEntry,
   CreateMaintenanceRequestPayload,
   ListMaintenanceRequestsParams,
   MaintenanceRequestItem,
   PaginatedMaintenanceRequests,
   PaginationMeta,
+  RequestPriority,
   StatusHistoryEntry
 } from "../types/maintenance-request";
 
@@ -476,4 +481,259 @@ export async function fetchMaintenanceRequestStatusHistory(
   );
   return data.statusHistory;
 }
+
+export async function fetchMaintenanceRequestAssignmentHistory(
+  requestId: string
+): Promise<AssignmentHistoryEntry[]> {
+  const data = await apiRequest<{ assignmentHistory: AssignmentHistoryEntry[] }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/assignment-history`,
+    {
+      method: "GET"
+    }
+  );
+  return data.assignmentHistory;
+}
+
+// ============================================================================
+// Request Workflow API (P08 & P09)
+// ============================================================================
+
+export async function reviewMaintenanceRequest(
+  requestId: string,
+  payload: { note?: string | null } = {}
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/review`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+  return data.request;
+}
+
+export async function approveMaintenanceRequest(
+  requestId: string,
+  payload: { note?: string | null; priority?: RequestPriority } = {}
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/approve`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+  return data.request;
+}
+
+export async function rejectMaintenanceRequest(
+  requestId: string,
+  payload: { note?: string | null; reason?: string | null } = {}
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/reject`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+  return data.request;
+}
+
+export async function updateMaintenanceRequestPriority(
+  requestId: string,
+  priority: RequestPriority
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/priority`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ priority })
+    }
+  );
+  return data.request;
+}
+
+export async function assignTechnicianToRequest(
+  requestId: string,
+  payload: { technicianId: string; note?: string | null }
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/assign`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+  return data.request;
+}
+
+export async function reassignTechnicianForRequest(
+  requestId: string,
+  payload: { technicianId: string; note?: string | null }
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/reassign`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+  return data.request;
+}
+
+export async function startMaintenanceWork(
+  requestId: string,
+  payload: { note?: string | null } = {}
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/start`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+  return data.request;
+}
+
+export async function resolveMaintenanceRequest(
+  requestId: string,
+  payload: { resolutionNotes: string; note?: string | null }
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/resolve`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+  return data.request;
+}
+
+export async function closeMaintenanceRequest(
+  requestId: string,
+  payload: { note?: string | null } = {}
+): Promise<MaintenanceRequestItem> {
+  const data = await apiRequest<{ request: MaintenanceRequestItem }>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/close`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+  return data.request;
+}
+
+// ============================================================================
+// Users & Technician Invitations API (P04, P05 & P09)
+// ============================================================================
+
+export async function updateOwnProfileDisplayName(
+  displayName: string
+): Promise<UserProfile> {
+  const data = await apiRequest<{ user: UserProfile }>("/api/v1/users/me", {
+    method: "PATCH",
+    body: JSON.stringify({ displayName })
+  });
+  return data.user;
+}
+
+export async function fetchUsers(params: {
+  role?: UserRole;
+  accountStatus?: AccountStatus;
+  search?: string;
+  page?: number;
+  limit?: number;
+} = {}): Promise<{ users: UserProfile[]; meta: PaginationMeta }> {
+  const token = await getAccessToken();
+  const searchParams = new URLSearchParams();
+  if (params.role) searchParams.set("role", params.role);
+  if (params.accountStatus) searchParams.set("accountStatus", params.accountStatus);
+  if (params.search && params.search.trim()) {
+    searchParams.set("search", params.search.trim());
+  }
+  if (params.page) searchParams.set("page", String(params.page));
+  if (params.limit) searchParams.set("limit", String(params.limit));
+
+  const queryString = searchParams.toString();
+  const url = `${API_BASE_URL}/api/v1/users${
+    queryString ? `?${queryString}` : ""
+  }`;
+
+  const headers = new Headers({ Accept: "application/json" });
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const json = (await response.json()) as {
+    data: { users: UserProfile[] };
+    meta: PaginationMeta;
+  };
+
+  return {
+    users: json.data.users,
+    meta: json.meta
+  };
+}
+
+export async function updateUserAccountStatus(
+  userId: string,
+  accountStatus: AccountStatus
+): Promise<UserProfile> {
+  const data = await apiRequest<{ user: UserProfile }>(
+    `/api/v1/users/${encodeURIComponent(userId)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ accountStatus })
+    }
+  );
+  return data.user;
+}
+
+export async function createTechnicianInvitation(
+  email: string
+): Promise<CreateInvitationResponseData> {
+  return apiRequest<CreateInvitationResponseData>("/api/v1/admin/invitations", {
+    method: "POST",
+    body: JSON.stringify({ email })
+  });
+}
+
+export async function validateInvitationToken(
+  token: string
+): Promise<{ email: string; role: UserRole }> {
+  return apiRequest<{ email: string; role: UserRole }>(
+    `/api/v1/auth/invitations/validate?token=${encodeURIComponent(token)}`,
+    {
+      method: "GET"
+    },
+    null
+  );
+}
+
+export async function acceptTechnicianInvitation(input: {
+  token: string;
+  password: string;
+  displayName?: string;
+}): Promise<UserProfile> {
+  const data = await apiRequest<{ user: UserProfile }>(
+    "/api/v1/auth/invitations/accept",
+    {
+      method: "POST",
+      body: JSON.stringify(input)
+    },
+    null
+  );
+  return data.user;
+}
+
 

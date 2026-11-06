@@ -18,6 +18,14 @@ export const CANCELLABLE_STATUSES: ReadonlyArray<RequestStatus> = [
   "ASSIGNED"
 ];
 
+export const PRIORITY_EDITABLE_STATUSES: ReadonlyArray<RequestStatus> = [
+  "SUBMITTED",
+  "UNDER_REVIEW",
+  "APPROVED",
+  "ASSIGNED",
+  "IN_PROGRESS"
+];
+
 export interface ReporterIdentitySummary {
   id: string;
   email: string;
