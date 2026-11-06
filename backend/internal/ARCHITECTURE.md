@@ -179,6 +179,9 @@ Implemented in P09 (`frontend/src/`):
   - `AdminUsersPage.tsx` and `AcceptInvitationPage.tsx`: administrator technician invitation creation, user account status management, and single-use invitation token validation/acceptance.
   - `ProfilePage.tsx`: session verification (`GET /api/v1/auth/me`) and display name updates (`PATCH /api/v1/users/me`).
 
+Implemented in P10 (`backend/tests/e2e-verification.test.ts` and `backend/internal/DEVELOPMENT_GUIDE.md`):
+- End-to-end verification test suite executing the full 16-step maintenance request lifecycle using separate real Supabase Auth accounts (`STUDENT_STAFF`, `ADMIN`, `TECHNICIAN A`, `TECHNICIAN B`, and a second `STUDENT_STAFF` account for cross-user access verification), alongside rejection, cancellation before work starts, technician reassignment, invalid transitions, account suspension, invalid tokens, unauthorized role access, and technician response privacy inspection.
+
 ## 10. Testing Architecture
 
 Use:

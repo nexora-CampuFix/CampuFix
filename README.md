@@ -46,7 +46,7 @@ CampuFix/
 │   │   ├── middleware/     # Auth, role authorization, rate limiting, request logging, error handling
 │   │   ├── modules/        # Modular domains (auth, users, invitations, email, audit, reference-data, maintenance-requests)
 │   │   └── scripts/        # Administrative CLI scripts (seed-admin)
-│   └── tests/              # Automated Vitest integration test suites (8 suites, 78 tests)
+│   └── tests/              # Automated Vitest integration & E2E test suites (10 suites, 84 tests)
 ├── shared/                 # Shared contracts (API_CONTRACT.md, openapi.yaml, DATABASE_OVERVIEW.md)
 ├── .gitignore
 └── README.md
@@ -164,7 +164,8 @@ npm run dev
 ```bash
 cd backend
 npm run typecheck    # TypeScript strict check (tsc --noEmit)
-npm test             # Vitest test suite (78 automated tests across 8 test suites)
+npm run lint         # TypeScript lint check
+npm test             # Vitest test suite (84 automated tests across 10 test suites)
 npm run build        # Production build
 ```
 
@@ -172,8 +173,46 @@ npm run build        # Production build
 ```bash
 cd frontend
 npm run lint         # ESLint check
+npm run typecheck    # TypeScript project-reference check (tsc -b --noEmit)
 npm run build        # Production client build (tsc -b && vite build)
 ```
+
+---
+
+## Local Demo Guide (Test Accounts, E2E Walkthrough & Troubleshooting)
+
+### Preparing Test Accounts for All Roles
+
+Use separate non-production test accounts for **Administrator**, **Student/Staff**, **Technician A**, and **Technician B**:
+
+1. **Administrator (`ADMIN`)**:
+   - Seeded via `cd backend && npm run seed:admin -- --confirm <ADMIN_SEED_SECRET>` using `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` in `backend/.env`.
+   - Sign in at `http://localhost:5173/login`.
+   - Optional: Open **Reference Data** (`/reference-data`) to create campus blocks, floors, and rooms under `Engineering Faculty Campus` (`ENG`) or `Main Campus` (`MAIN`).
+2. **Technician A & Technician B (`TECHNICIAN`)**:
+   - Sign in as **Administrator** and open **Users & Technicians** (`/admin/users`).
+   - Invite Technician A and Technician B by email via the **Invite Technician** form.
+   - Open each invitation link (`/accept-invitation?token=...`, sent via email or displayed directly in development mode when SMTP is unconfigured) to set each technician's display name and password.
+3. **Student/Staff (`STUDENT_STAFF`)**:
+   - Open `http://localhost:5173/register` and register a student/staff account. Public registration always creates `STUDENT_STAFF`.
+
+### Main End-to-End Demo Scenario (Steps 1–16)
+
+1. **Student/Staff** registers at `/register` and logs in at `/login`.
+2. **Student/Staff** opens `/requests` and submits a maintenance request (`status: SUBMITTED`).
+3. **Administrator** logs in at `/login`, opens `/requests`, inspects the request (including reporter identity), and moves it to **Under Review** (`SUBMITTED → UNDER_REVIEW`).
+4. **Administrator** sets priority (`LOW`, `MEDIUM`, `HIGH`, or `URGENT`) and **Approves** the request (`UNDER_REVIEW → APPROVED`).
+5. **Administrator** assigns **Technician A** (`APPROVED → ASSIGNED`).
+6. **Technician A** logs in, opens `/requests`, views the assigned request (confirming zero reporter identity is present), clicks **Start Work** (`ASSIGNED → IN_PROGRESS`), enters **Resolution Notes**, and clicks **Mark as Resolved** (`IN_PROGRESS → RESOLVED`).
+7. **Administrator** logs back in, verifies the resolution notes, and clicks **Verify & Close Request** (`RESOLVED → CLOSED`).
+8. **Student/Staff** views the request on `/requests` and verifies the final `CLOSED` status, resolution notes, and complete chronological status history.
+
+### Troubleshooting
+
+- **`Can't reach database server` (`*:6543` / `*:5432`)**: Ensure `DATABASE_URL` (transaction pooler, port `6543` with `?pgbouncer=true`) and `DIRECT_URL` (direct session, port `5432`) are set in `backend/.env` and outbound connections to Supabase are permitted.
+- **CORS / Network Errors**: Ensure `CORS_ORIGIN=http://localhost:5173` in `backend/.env` and `VITE_API_BASE_URL=http://localhost:5000` in `frontend/.env`.
+- **Invitation Email Delivery in Local Dev**: When `SMTP_HOST` is not configured or unreachable in development (`NODE_ENV=development`), the API returns `inviteUrl` directly so `/accept-invitation?token=...` can be opened immediately from the Admin Users screen.
+- **Expired Session / `401 UNAUTHORIZED`**: Sign out and sign back in at `/login` to obtain a fresh Supabase JWT.
 
 ---
 
@@ -237,5 +276,5 @@ npm run build        # Production client build (tsc -b && vite build)
 | **P06** | Reference Data | **COMPLETE** | Campus (`ENG`, `MAIN`), block, floor, room, and category management, hierarchy validation, and location selector UI. |
 | **P07** | Maintenance Requests | **COMPLETE** | Request creation, role-scoped retrieval & DTOs, filtering, pagination, initial status history, and eligible owner cancellation. |
 | **P08** | Request Workflow | **COMPLETE** | Administrative and technician workflow transitions (`review`, `approve`, `reject`, `priority`, `assign`, `reassign`, `start`, `resolve`, `close`) with full status and assignment history preservation. |
-| **P09** | Frontend API Integration | *Next Phase* | Connect all role-specific workflow screens and actions to backend endpoints, retire temporary mocks. |
-| **P10** | E2E Verification & Demo | *Planned* | Comprehensive multi-role verification and local demo workflow. |
+| **P09** | Frontend API Integration | **COMPLETE** | Connected all role-specific workflow screens, forms, and actions to real backend endpoints with zero mock data. |
+| **P10** | E2E Verification & Demo | **COMPLETE** | Full multi-role E2E lifecycle verification, security/privacy verification, and local demo documentation. |
