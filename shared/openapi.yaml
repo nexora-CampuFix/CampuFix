@@ -1,0 +1,330 @@
+openapi: 3.0.3
+
+info:
+  title: CampuFix API
+  version: 1.0.0
+  description: Planned REST API contract for the CampuFix MVP.
+
+servers:
+  - url: http://localhost:3001/api/v1
+    description: Local development server
+
+security:
+  - BearerAuth: []
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+          required:
+            - code
+            - message
+      required:
+        - error
+
+    MaintenanceRequestCreate:
+      type: object
+      required:
+        - title
+        - description
+        - categoryId
+        - campusId
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        categoryId:
+          type: string
+        campusId:
+          type: string
+        blockId:
+          type: string
+          nullable: true
+        floorId:
+          type: string
+          nullable: true
+        roomId:
+          type: string
+          nullable: true
+        additionalLocationDetails:
+          type: string
+          nullable: true
+
+    Priority:
+      type: string
+      enum:
+        - LOW
+        - MEDIUM
+        - HIGH
+        - URGENT
+
+    RequestStatus:
+      type: string
+      enum:
+        - SUBMITTED
+        - UNDER_REVIEW
+        - APPROVED
+        - ASSIGNED
+        - IN_PROGRESS
+        - RESOLVED
+        - CLOSED
+        - REJECTED
+        - CANCELLED
+
+    GenericResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          additionalProperties: true
+        meta:
+          type: object
+          additionalProperties: true
+
+paths:
+  /auth/me:
+    get:
+      summary: Get authenticated CampuFix profile
+      responses:
+        "200":
+          description: Authenticated profile
+        "401":
+          description: Unauthorized
+
+  /users/me:
+    get:
+      summary: Get current user profile
+      responses:
+        "200":
+          description: Current profile
+        "401":
+          description: Unauthorized
+
+  /campuses:
+    get:
+      summary: List active campuses
+      responses:
+        "200":
+          description: Campus list
+
+  /categories:
+    get:
+      summary: List active maintenance categories
+      responses:
+        "200":
+          description: Category list
+
+  /requests:
+    get:
+      summary: List requests accessible to the authenticated user
+      responses:
+        "200":
+          description: Request list
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+
+    post:
+      summary: Submit a maintenance request
+      description: Requester identity is derived from the authenticated user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaintenanceRequestCreate"
+      responses:
+        "201":
+          description: Request created
+        "400":
+          description: Validation error
+        "401":
+          description: Unauthorized
+
+  /requests/{requestId}:
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Get an accessible maintenance request
+      responses:
+        "200":
+          description: Request details
+        "404":
+          description: Not found
+        "403":
+          description: Forbidden
+
+  /requests/{requestId}/cancel:
+    post:
+      summary: Cancel an eligible request owned by the authenticated user
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Request cancelled
+        "400":
+          description: Invalid workflow transition
+        "403":
+          description: Forbidden
+
+  /requests/{requestId}/approve:
+    post:
+      summary: Approve a request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Request approved
+        "403":
+          description: Forbidden
+
+  /requests/{requestId}/reject:
+    post:
+      summary: Reject a request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Request rejected
+        "403":
+          description: Forbidden
+
+  /requests/{requestId}/priority:
+    patch:
+      summary: Set request priority
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - priority
+              properties:
+                priority:
+                  $ref: "#/components/schemas/Priority"
+      responses:
+        "200":
+          description: Priority updated
+        "403":
+          description: Forbidden
+
+  /requests/{requestId}/assign:
+    post:
+      summary: Assign a technician
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - technicianId
+              properties:
+                technicianId:
+                  type: string
+      responses:
+        "200":
+          description: Technician assigned
+        "403":
+          description: Forbidden
+
+  /requests/{requestId}/start:
+    post:
+      summary: Start assigned maintenance work
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Work started
+        "403":
+          description: Forbidden
+
+  /requests/{requestId}/resolve:
+    post:
+      summary: Mark assigned work as resolved
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - resolutionNotes
+              properties:
+                resolutionNotes:
+                  type: string
+      responses:
+        "200":
+          description: Work marked resolved
+        "403":
+          description: Forbidden
+
+  /requests/{requestId}/close:
+    post:
+      summary: Verify and close resolved work
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Request closed
+        "403":
+          description: Forbidden
