@@ -49,10 +49,11 @@ Thumbs.db
 *.sln
 *.sw?
 
-!.vscode/settings.json
-.idea/
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+# Database backups & dumps (SCRUM-61)
+*.dump
+*.bak
+*.sql.gz
+
+# Local private attachment storage
+backend/storage/
+storage/
