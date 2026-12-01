@@ -53,7 +53,7 @@ export const App: React.FC = () => {
             <Route
               path="admin/users"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute allowedRoles={["ADMIN"]}>
                   <AdminUsersPage />
                 </ProtectedRoute>
               }

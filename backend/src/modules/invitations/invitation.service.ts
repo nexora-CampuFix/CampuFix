@@ -64,10 +64,19 @@ export async function createTechnicianInvitation(
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + env.INVITATION_TTL_HOURS * 60 * 60 * 1000);
 
+  const role = input.role ?? UserRole.TECHNICIAN;
+  if (role !== UserRole.TECHNICIAN && role !== UserRole.ADMIN) {
+    throw new AppError(
+      "Invitations can only assign TECHNICIAN or ADMIN roles",
+      400,
+      "INVALID_INVITATION_ROLE"
+    );
+  }
+
   const invitation = await prisma.invitation.create({
     data: {
       email,
-      role: UserRole.TECHNICIAN,
+      role,
       tokenHash: hashToken(token), // raw token is never stored
       expiresAt,
       invitedById: actorId
@@ -79,15 +88,16 @@ export async function createTechnicianInvitation(
     action: "INVITATION_CREATED",
     targetType: "Invitation",
     targetId: invitation.id,
-    metadata: { email, role: UserRole.TECHNICIAN, expiresAt: expiresAt.toISOString() }
+    metadata: { email, role, expiresAt: expiresAt.toISOString() }
   });
 
+  const roleLabel = role === UserRole.ADMIN ? "an administrator" : "a technician";
   const inviteUrl = buildInviteUrl(token);
   const delivered = await sendEmail({
     to: email,
-    subject: "You have been invited to CampuFix as a technician",
+    subject: `You have been invited to CampuFix as ${roleLabel}`,
     text:
-      `You have been invited to join CampuFix as a technician.\n\n` +
+      `You have been invited to join CampuFix as ${roleLabel}.\n\n` +
       `Open this link to set your password and activate your account:\n${inviteUrl}\n\n` +
       `The link expires in ${env.INVITATION_TTL_HOURS} hours and can be used once.`
   });

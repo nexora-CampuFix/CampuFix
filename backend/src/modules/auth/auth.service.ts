@@ -23,6 +23,29 @@ export const defaultTokenVerifier: AuthTokenVerifier = {
 };
 
 let activeTokenVerifier: AuthTokenVerifier = defaultTokenVerifier;
+let emailVerificationRequiredOverride: boolean | null = null;
+
+export interface AuthLogoutHandler {
+  signOut(accessToken: string): Promise<void>;
+}
+
+const defaultLogoutHandler: AuthLogoutHandler = {
+  async signOut(accessToken: string): Promise<void> {
+    if (env.SUPABASE_SERVICE_ROLE_KEY) {
+      const supabaseAdmin = getSupabaseAdminClient();
+      const { error } = await supabaseAdmin.auth.admin.signOut(accessToken);
+      if (error) {
+        throw new AppError("Failed to sign out session", 400, "AUTH_LOGOUT_FAILED");
+      }
+      return;
+    }
+
+    const supabase = getSupabaseClient();
+    await supabase.auth.signOut();
+  }
+};
+
+let activeLogoutHandler: AuthLogoutHandler = defaultLogoutHandler;
 
 export function setTokenVerifier(verifier: AuthTokenVerifier): void {
   activeTokenVerifier = verifier;
@@ -32,6 +55,36 @@ export function resetTokenVerifier(): void {
   activeTokenVerifier = defaultTokenVerifier;
 }
 
+export function setLogoutHandler(handler: AuthLogoutHandler): void {
+  activeLogoutHandler = handler;
+}
+
+export function resetLogoutHandler(): void {
+  activeLogoutHandler = defaultLogoutHandler;
+}
+
+export function setEmailVerificationRequiredOverride(value: boolean | null): void {
+  emailVerificationRequiredOverride = value;
+}
+
+export function isEmailVerificationRequired(): boolean {
+  return emailVerificationRequiredOverride ?? env.EMAIL_VERIFICATION_REQUIRED;
+}
+
+export function isAuthUserEmailVerified(authUser: User): boolean {
+  return Boolean(authUser.email_confirmed_at || authUser.confirmed_at);
+}
+
+export function assertEmailVerificationEligibility(authUser: User): void {
+  if (isEmailVerificationRequired() && !isAuthUserEmailVerified(authUser)) {
+    throw new AppError(
+      "Email address must be verified before accessing this account",
+      403,
+      "EMAIL_NOT_VERIFIED"
+    );
+  }
+}
+
 export async function verifyAccessToken(token: string): Promise<User> {
   return activeTokenVerifier.verifyToken(token);
 }
@@ -39,6 +92,7 @@ export async function verifyAccessToken(token: string): Promise<User> {
 /**
  * Ensures a trusted CampuFix UserProfile exists for an authenticated Supabase user.
  * - Never trusts user-editable metadata (`user_metadata`) for application roles.
+ * - Never relinks an existing profile's `authUserId` by email; duplicate/ambiguous profiles are rejected.
  * - Any newly provisioned profile from public registration is strictly assigned `STUDENT_STAFF`.
  */
 export async function getOrCreateProfileForAuthUser(
@@ -56,23 +110,27 @@ export async function getOrCreateProfileForAuthUser(
   });
 
   if (existingByAuthId) {
+    if (existingByAuthId.email.trim().toLowerCase() !== email) {
+      throw new AppError(
+        "Authenticated identity conflicts with an existing profile email",
+        409,
+        "DUPLICATE_PROFILE"
+      );
+    }
     return existingByAuthId;
   }
 
-  // 2. Check by email in case a profile was pre-created (e.g., admin seed or invitation)
+  // 2. Check by email — reject duplicate/ambiguous profiles without identity relinking
   const existingByEmail = await prisma.userProfile.findUnique({
     where: { email }
   });
 
   if (existingByEmail) {
-    // Link authUserId if not already linked to another active auth user
-    if (existingByEmail.authUserId !== authUser.id) {
-      return prisma.userProfile.update({
-        where: { id: existingByEmail.id },
-        data: { authUserId: authUser.id }
-      });
-    }
-    return existingByEmail;
+    throw new AppError(
+      "An account profile with this email already exists and cannot be relinked",
+      409,
+      "DUPLICATE_PROFILE"
+    );
   }
 
   // Derive safe display name without trusting metadata for roles
@@ -89,13 +147,13 @@ export async function getOrCreateProfileForAuthUser(
     email.split("@")[0] ||
     "Campus User";
 
-  // 3. Create new profile strictly with STUDENT_STAFF role and ACTIVE status
+  // 3. Create new profile strictly with STUDENT role (or STAFF if explicitly validated) and ACTIVE status
   return prisma.userProfile.create({
     data: {
       authUserId: authUser.id,
       email,
       displayName: derivedDisplayName.slice(0, 100),
-      role: UserRole.STUDENT_STAFF,
+      role: UserRole.STUDENT,
       accountStatus: AccountStatus.ACTIVE
     }
   });
@@ -114,13 +172,19 @@ export interface RegisterResult {
 
 export async function registerPublicUser(input: RegisterInput): Promise<RegisterResult> {
   // Explicitly reject any attempt to request a privileged role during public signup
-  if (input.role && input.role !== UserRole.STUDENT_STAFF) {
+  if (
+    input.role &&
+    input.role !== UserRole.STUDENT &&
+    input.role !== UserRole.STAFF
+  ) {
     throw new AppError(
-      "Public registration cannot specify a privileged role. Only STUDENT_STAFF accounts can be registered publicly.",
+      "Public registration cannot specify a privileged role. Only STUDENT or STAFF accounts can be registered publicly.",
       403,
       "FORBIDDEN_ROLE_SELECTION"
     );
   }
+  const publicRole: UserRole =
+    input.role === UserRole.STAFF ? UserRole.STAFF : UserRole.STUDENT;
 
   const normalizedEmail = input.email.trim().toLowerCase();
   const displayName =
@@ -159,7 +223,7 @@ export async function registerPublicUser(input: RegisterInput): Promise<Register
     if (
       isEmailRateLimit &&
       env.SUPABASE_SERVICE_ROLE_KEY &&
-      !env.EMAIL_VERIFICATION_REQUIRED
+      !isEmailVerificationRequired()
     ) {
       const supabaseAdmin = getSupabaseAdminClient();
       const { data: adminData, error: adminError } =
@@ -187,10 +251,17 @@ export async function registerPublicUser(input: RegisterInput): Promise<Register
         );
       }
 
-      const profile = await getOrCreateProfileForAuthUser(
+      const createdProfile = await getOrCreateProfileForAuthUser(
         adminData.user,
         displayName
       );
+      const profile =
+        publicRole !== createdProfile.role
+          ? await prisma.userProfile.update({
+              where: { id: createdProfile.id },
+              data: { role: publicRole }
+            })
+          : createdProfile;
 
       // Sign in immediately to return a live session
       const { data: signInData } = await supabase.auth.signInWithPassword({
@@ -224,7 +295,14 @@ export async function registerPublicUser(input: RegisterInput): Promise<Register
     throw new AppError("An account with this email already exists", 409, "EMAIL_ALREADY_EXISTS");
   }
 
-  const profile = await getOrCreateProfileForAuthUser(data.user, displayName);
+  const createdProfile = await getOrCreateProfileForAuthUser(data.user, displayName);
+  const profile =
+    publicRole !== createdProfile.role
+      ? await prisma.userProfile.update({
+          where: { id: createdProfile.id },
+          data: { role: publicRole }
+        })
+      : createdProfile;
 
   let sessionData = data.session;
 
@@ -232,7 +310,7 @@ export async function registerPublicUser(input: RegisterInput): Promise<Register
   if (
     !sessionData &&
     env.SUPABASE_SERVICE_ROLE_KEY &&
-    !env.EMAIL_VERIFICATION_REQUIRED
+    !isEmailVerificationRequired()
   ) {
     try {
       const supabaseAdmin = getSupabaseAdminClient();
@@ -292,6 +370,8 @@ export async function loginUser(input: LoginInput): Promise<LoginResult> {
     );
   }
 
+  assertEmailVerificationEligibility(data.user);
+
   const profile = await getOrCreateProfileForAuthUser(data.user);
 
   if (profile.accountStatus === AccountStatus.SUSPENDED) {
@@ -311,6 +391,13 @@ export async function loginUser(input: LoginInput): Promise<LoginResult> {
       expiresAt: data.session.expires_at
     }
   };
+}
+
+/**
+ * Signs out the current authenticated session without relinking or mutating profile identity.
+ */
+export async function logoutUser(accessToken: string): Promise<void> {
+  await activeLogoutHandler.signOut(accessToken);
 }
 
 /**

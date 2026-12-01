@@ -41,7 +41,13 @@ export function requireRole(...roles: UserRole[]) {
 
 export const requireAdmin = requireRole(UserRole.ADMIN);
 export const requireTechnician = requireRole(UserRole.TECHNICIAN);
-export const requireStudentStaff = requireRole(UserRole.STUDENT_STAFF);
+export const requireStudent = requireRole(UserRole.STUDENT);
+export const requireStaff = requireRole(UserRole.STAFF);
+export const requireStudentOrStaff = requireRole(UserRole.STUDENT, UserRole.STAFF);
+
+export function isRequesterRole(role: UserRole): boolean {
+  return role === UserRole.STUDENT || role === UserRole.STAFF;
+}
 
 /**
  * Ensures the caller is either accessing their own user record or is an ADMIN.

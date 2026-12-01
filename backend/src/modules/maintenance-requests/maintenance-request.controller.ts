@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { z } from "zod";
 import { getAuthenticatedProfile } from "../../middleware/authorize.js";
 import {
   assertAdminWorkflowAccess,
@@ -38,6 +39,67 @@ import {
   updateMaintenanceRequestPriority
 } from "./maintenance-request.service.js";
 
+import {
+  deleteRequestAttachment,
+  getRequestAttachmentFile,
+  uploadAttachmentsSchema,
+  uploadRequestAttachments
+} from "./maintenance-request.attachments.js";
+
+const attachmentParamSchema = z.object({
+  requestId: z.string().uuid("requestId must be a valid UUID"),
+  attachmentId: z.string().uuid("attachmentId must be a valid UUID")
+});
+
+export async function handleUploadAttachments(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const actor = getAuthenticatedProfile(req);
+    const { requestId } = requestIdParamSchema.parse(req.params);
+    const { files } = uploadAttachmentsSchema.parse(req.body ?? {});
+    const attachments = await uploadRequestAttachments(actor, requestId, files);
+    res.status(201).json({ data: { attachments } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleGetAttachment(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const actor = getAuthenticatedProfile(req);
+    const { requestId, attachmentId } = attachmentParamSchema.parse(req.params);
+    const file = await getRequestAttachmentFile(actor, requestId, attachmentId);
+    res.setHeader("Content-Type", file.mimeType);
+    res.setHeader("Content-Disposition", `inline; filename="${file.originalName.replace(/"/g, "")}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.status(200).send(file.buffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleDeleteAttachment(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const actor = getAuthenticatedProfile(req);
+    const { requestId, attachmentId } = attachmentParamSchema.parse(req.params);
+    await deleteRequestAttachment(actor, requestId, attachmentId);
+    res.status(200).json({ data: { deleted: true } });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function handleCreateRequest(
   req: Request,
   res: Response,
@@ -46,7 +108,17 @@ export async function handleCreateRequest(
   try {
     const actor = getAuthenticatedProfile(req);
     assertCanCreateRequest(actor);
-    const input = createMaintenanceRequestSchema.parse(req.body ?? {});
+    const headerIdempotencyKey = req.header("Idempotency-Key")?.trim();
+    const rawBody =
+      req.body && typeof req.body === "object"
+        ? {
+            ...(req.body as Record<string, unknown>),
+            ...(headerIdempotencyKey && !("idempotencyKey" in req.body)
+              ? { idempotencyKey: headerIdempotencyKey }
+              : {})
+          }
+        : {};
+    const input = createMaintenanceRequestSchema.parse(rawBody);
     const requestDto = await createMaintenanceRequest(actor, input);
 
     res.status(201).json({

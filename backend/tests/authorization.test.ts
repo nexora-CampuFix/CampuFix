@@ -111,12 +111,12 @@ describe("CampuFix - P05 Authorization and Security", () => {
     adminActor = await createActor("p05admin", UserRole.ADMIN, "Chief Admin");
     studentA = await createActor(
       "p05studenta",
-      UserRole.STUDENT_STAFF,
+      UserRole.STUDENT,
       "SecretReporterAliceUniqueName"
     );
     studentB = await createActor(
       "p05studentb",
-      UserRole.STUDENT_STAFF,
+      UserRole.STUDENT,
       "SecretReporterBobUniqueName"
     );
     tech1 = await createActor("p05tech1", UserRole.TECHNICIAN, "Tech One");
@@ -165,6 +165,7 @@ describe("CampuFix - P05 Authorization and Security", () => {
     // Request 1: Submitted by Student A, assigned to Tech 1
     const req1 = await prisma.maintenanceRequest.create({
       data: {
+        requestNumber: `CF-TEST-${runId}-1`,
         title: `Flickering projector in Room 101 (${runId})`,
         description: "The ceiling projector flickers intermittently during lectures.",
         categoryId,
@@ -213,6 +214,7 @@ describe("CampuFix - P05 Authorization and Security", () => {
     // Request 2: Submitted by Student B, unassigned
     const req2 = await prisma.maintenanceRequest.create({
       data: {
+        requestNumber: `CF-TEST-${runId}-2`,
         title: `Leaking corridor tap (${runId})`,
         description: "Water dripping continuously in the corridor sink.",
         categoryId,
@@ -237,6 +239,7 @@ describe("CampuFix - P05 Authorization and Security", () => {
     // Request 3: Submitted by Student B, assigned to Tech 2
     const req3 = await prisma.maintenanceRequest.create({
       data: {
+        requestNumber: `CF-TEST-${runId}-3`,
         title: `Broken window latch (${runId})`,
         description: "Window latch does not lock.",
         categoryId,
@@ -345,7 +348,7 @@ describe("CampuFix - P05 Authorization and Security", () => {
       }
     });
 
-    it("rejects STUDENT_STAFF and TECHNICIAN from admin-only user management and audit routes with 403 FORBIDDEN", async () => {
+    it("rejects STUDENT and TECHNICIAN from admin-only user management and audit routes with 403 FORBIDDEN", async () => {
       installMockTokenVerifier();
 
       for (const nonAdmin of [studentA, tech1]) {
@@ -398,7 +401,7 @@ describe("CampuFix - P05 Authorization and Security", () => {
 
     it("enforces own-account access on GET /api/v1/users/:userId and blocks self-privilege escalation on PATCH /api/v1/users/me", async () => {
       installMockTokenVerifier({
-        // Even if JWT metadata claims ADMIN, database role STUDENT_STAFF must prevail
+        // Even if JWT metadata claims ADMIN, database role STUDENT must prevail
         [studentA.token]: { role: "ADMIN", is_super_admin: true }
       });
 
@@ -408,7 +411,7 @@ describe("CampuFix - P05 Authorization and Security", () => {
         .set("Authorization", `Bearer ${studentA.token}`);
       expect(ownRes.status).toBe(200);
       expect(ownRes.body.data.user.id).toBe(studentA.id);
-      expect(ownRes.body.data.user.role).toBe(UserRole.STUDENT_STAFF);
+      expect(ownRes.body.data.user.role).toBe(UserRole.STUDENT);
 
       // Student A cannot read Student B's user record
       const otherRes = await request(app)
@@ -445,7 +448,7 @@ describe("CampuFix - P05 Authorization and Security", () => {
         .set("Authorization", `Bearer ${studentA.token}`)
         .send({ displayName: studentA.displayName });
       expect(updateNameRes.status).toBe(200);
-      expect(updateNameRes.body.data.user.role).toBe(UserRole.STUDENT_STAFF);
+      expect(updateNameRes.body.data.user.role).toBe(UserRole.STUDENT);
     });
   });
 
@@ -528,7 +531,7 @@ describe("CampuFix - P05 Authorization and Security", () => {
   });
 
   describe("3. Request Ownership & Cross-User Request Access Restrictions", () => {
-    it("restricts STUDENT_STAFF list to own requests only and rejects cross-user detail/history access with 403 FORBIDDEN", async () => {
+    it("restricts STUDENT list to own requests only and rejects cross-user detail/history access with 403 FORBIDDEN", async () => {
       installMockTokenVerifier();
 
       // Student A lists requests -> sees only reqAssignedToTech1Id, never Student B's requests
@@ -757,7 +760,7 @@ describe("CampuFix - P05 Authorization and Security", () => {
         id: studentA.id,
         email: studentA.email,
         displayName: studentA.displayName,
-        role: UserRole.STUDENT_STAFF
+        role: UserRole.STUDENT
       });
     });
   });
@@ -827,6 +830,53 @@ describe("CampuFix - P05 Authorization and Security", () => {
       expect(limitedRes.status).toBe(429);
       expect(limitedRes.body.error.code).toBe("RATE_LIMIT_EXCEEDED");
       expect(limitedRes.headers["retry-after"]).toBeDefined();
+    });
+
+    it("prevents X-Forwarded-For spoofing bypass on auth endpoints when trust proxy is disabled", async () => {
+      resetAllRateLimiters();
+      setRateLimitMaxOverride(2);
+
+      for (let i = 1; i <= 2; i++) {
+        const res = await request(app)
+          .post("/api/v1/auth/forgot-password")
+          .set("X-Forwarded-For", `203.0.113.${i}`)
+          .send({ email: `ratelimit.${runId}@campufix.test` });
+        expect(res.status).toBe(200);
+      }
+
+      const spoofedRes = await request(app)
+        .post("/api/v1/auth/forgot-password")
+        .set("X-Forwarded-For", "198.51.100.99")
+        .send({ email: `ratelimit.${runId}@campufix.test` });
+
+      expect(spoofedRes.status).toBe(429);
+      expect(spoofedRes.body.error.code).toBe("RATE_LIMIT_EXCEEDED");
+    });
+
+    it("enforces per-identity rate limits on /api/v1/requests without blocking other users", async () => {
+      installMockTokenVerifier();
+      resetAllRateLimiters();
+      setRateLimitMaxOverride(null);
+      setRateLimitMaxOverride(2, "requests");
+
+      for (let i = 1; i <= 2; i++) {
+        const okRes = await request(app)
+          .get("/api/v1/requests")
+          .set("Authorization", `Bearer ${studentA.token}`);
+        expect(okRes.status).toBe(200);
+      }
+
+      const limitedA = await request(app)
+        .get("/api/v1/requests")
+        .set("Authorization", `Bearer ${studentA.token}`);
+      expect(limitedA.status).toBe(429);
+      expect(limitedA.body.error.code).toBe("RATE_LIMIT_EXCEEDED");
+
+      // A different authenticated user from the same IP should still pass
+      const okB = await request(app)
+        .get("/api/v1/requests")
+        .set("Authorization", `Bearer ${studentB.token}`);
+      expect(okB.status).toBe(200);
     });
   });
 });

@@ -165,7 +165,7 @@ describe("CampuFix - P04 Email and Account Lifecycle", () => {
 
     beforeAll(async () => {
       admin = await createProfile("admin", UserRole.ADMIN);
-      student = await createProfile("student", UserRole.STUDENT_STAFF);
+      student = await createProfile("student", UserRole.STUDENT);
       technician = await createProfile("tech", UserRole.TECHNICIAN);
     });
     afterAll(cleanup);
@@ -183,7 +183,7 @@ describe("CampuFix - P04 Email and Account Lifecycle", () => {
       expect(res.status).toBe(401);
     });
 
-    it("rejects STUDENT_STAFF and TECHNICIAN invitation creation (403)", async () => {
+    it("rejects STUDENT and TECHNICIAN invitation creation (403)", async () => {
       useUsers();
       for (const u of [student, technician]) {
         const res = await request(app)
@@ -203,7 +203,7 @@ describe("CampuFix - P04 Email and Account Lifecycle", () => {
       const role = await request(app)
         .post("/api/v1/admin/invitations")
         .set("Authorization", `Bearer ${admin.token}`)
-        .send({ email: `r.${runId}@campufix.test`, role: "ADMIN" });
+        .send({ email: `r.${runId}@campufix.test`, role: "STUDENT" });
       expect(role.status).toBe(400);
     });
 
@@ -308,6 +308,35 @@ describe("CampuFix - P04 Email and Account Lifecycle", () => {
         expect(res.status).toBe(403);
         expect(res.body.error.code).toBe("FORBIDDEN_ROLE_SELECTION");
       }
+    });
+
+    it("allows an authorized ADMIN to invite another ADMIN while rejecting non-admin callers and non-privileged roles", async () => {
+      const admin = await createProfile("inviteradmin2", UserRole.ADMIN);
+      const student = await createProfile("nonadminstudent", UserRole.STUDENT);
+      mockVerifier({
+        [admin.token]: { id: admin.id, email: admin.email },
+        [student.token]: { id: student.id, email: student.email }
+      });
+
+      const forbidden = await request(app)
+        .post("/api/v1/admin/invitations")
+        .set("Authorization", `Bearer ${student.token}`)
+        .send({ email: `newadmin.${runId}@campufix.test`, role: "ADMIN" });
+      expect(forbidden.status).toBe(403);
+
+      const badRole = await request(app)
+        .post("/api/v1/admin/invitations")
+        .set("Authorization", `Bearer ${admin.token}`)
+        .send({ email: `badrole.${runId}@campufix.test`, role: "STUDENT" });
+      expect(badRole.status).toBe(400);
+
+      const newAdminEmail = `invitedadmin.${runId}@campufix.test`;
+      const created = await request(app)
+        .post("/api/v1/admin/invitations")
+        .set("Authorization", `Bearer ${admin.token}`)
+        .send({ email: newAdminEmail, role: "ADMIN" });
+      expect(created.status).toBe(201);
+      expect(created.body.data.invitation.role).toBe(UserRole.ADMIN);
     });
   });
 });

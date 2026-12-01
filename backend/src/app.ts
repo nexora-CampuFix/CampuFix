@@ -1,9 +1,9 @@
-import express, { Express } from "express";
+import express, { Express, Request, Response, NextFunction } from "express";
 import cors from "cors";
-import { env } from "./config/env.js";
+import { env, parseCorsAllowlist } from "./config/env.js";
 import { requestLogger } from "./middleware/requestLogger.js";
 import { apiRateLimiter } from "./middleware/rateLimiter.js";
-import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import { AppError, errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { healthRouter } from "./routes/health.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { usersRouter } from "./modules/users/user.routes.js";
@@ -21,20 +21,49 @@ import {
 
 export function createApp(): Express {
   const app = express();
+  app.disable("x-powered-by");
+
+  // Basic security headers (least-privilege defaults)
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    next();
+  });
 
   // Basic request logging
   app.use(requestLogger);
 
-  // CORS configuration
+  // Strict CORS allowlist configuration
+  const allowedOrigins = new Set(parseCorsAllowlist(env.CORS_ORIGIN));
   app.use(
     cors({
-      origin: env.CORS_ORIGIN,
+      origin(origin, callback) {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        const normalized = origin.trim().replace(/\/+$/, "");
+        if (allowedOrigins.has(normalized)) {
+          callback(null, true);
+          return;
+        }
+        callback(new AppError("Origin not allowed by CORS policy", 403, "CORS_ORIGIN_DENIED"));
+      },
       credentials: true
     })
   );
 
-  // Body parsing
-  app.use(express.json());
+  // Body parsing with explicit size limit (attachment uploads use route-level 35mb limit)
+  const standardJsonParser = express.json({ limit: "100kb" });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path.endsWith("/attachments")) {
+      next();
+      return;
+    }
+    standardJsonParser(req, res, next);
+  });
 
   // Health check routes
   app.use("/api/health", healthRouter);

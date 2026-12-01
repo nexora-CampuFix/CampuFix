@@ -9,7 +9,8 @@ generator client {
 }
 
 enum UserRole {
-  STUDENT_STAFF
+  STUDENT
+  STAFF
   ADMIN
   TECHNICIAN
 }
@@ -43,7 +44,7 @@ model UserProfile {
   authUserId    String        @unique @map("auth_user_id")
   email         String        @unique
   displayName   String        @map("display_name")
-  role          UserRole      @default(STUDENT_STAFF)
+  role          UserRole      @default(STUDENT)
   accountStatus AccountStatus @default(ACTIVE) @map("account_status")
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
@@ -136,6 +137,8 @@ model MaintenanceCategory {
 
 model MaintenanceRequest {
   id                        String              @id @default(uuid())
+  requestNumber             String              @unique @map("request_number")
+  idempotencyKey            String?             @map("idempotency_key")
   title                     String
   description               String
   categoryId                String              @map("category_id")
@@ -154,7 +157,7 @@ model MaintenanceRequest {
   assignedTechnicianId      String?             @map("assigned_technician_id")
   assignedTechnician        UserProfile?        @relation("RequestAssignedTechnician", fields: [assignedTechnicianId], references: [id], onDelete: SetNull)
   status                    RequestStatus       @default(SUBMITTED)
-  priority                  RequestPriority?
+  priority                  RequestPriority?    @default(MEDIUM)
   resolutionNotes           String?             @map("resolution_notes")
   createdAt                 DateTime            @default(now()) @map("created_at")
   updatedAt                 DateTime            @updatedAt @map("updated_at")
@@ -163,8 +166,25 @@ model MaintenanceRequest {
 
   statusHistories     RequestStatusHistory[]
   assignmentHistories AssignmentHistory[]
+  attachments         RequestAttachment[]
 
+  @@unique([requesterId, idempotencyKey])
   @@map("maintenance_requests")
+}
+
+model RequestAttachment {
+  id           String             @id @default(uuid())
+  requestId    String             @map("request_id")
+  request      MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  uploaderId   String             @map("uploader_id")
+  originalName String             @map("original_name")
+  mimeType     String             @map("mime_type")
+  sizeBytes    Int                @map("size_bytes")
+  storageKey   String             @unique @map("storage_key")
+  createdAt    DateTime           @default(now()) @map("created_at")
+
+  @@index([requestId])
+  @@map("request_attachments")
 }
 
 model RequestStatusHistory {

@@ -20,7 +20,7 @@ CampuFix is a university campus maintenance management system designed to organi
 
 | Role | Scope & Permissions | Privacy Protections |
 |---|---|---|
-| **STUDENT_STAFF** | Public self-registration. Can submit requests, track own request statuses, and cancel eligible requests. | Can only view and interact with their own submitted requests. |
+| **STUDENT** / **STAFF** | Public self-registration (`STUDENT` default, or `STAFF`). Can submit requests, track own request statuses, and cancel eligible requests. | Can only view and interact with their own submitted requests. |
 | **TECHNICIAN** | Created exclusively via administrator email invitation. Can view and work on assigned requests. | **Strict reporter privacy**: Technicians never receive reporter identity fields (no reporter ID, email, name, or account ID) in lists, details, history, searches, or error responses. |
 | **ADMIN** | Seeded initially via secure CLI command. Can review, approve, prioritize, assign, reassign, verify, and close requests; manage reference data; manage user accounts; inspect audit logs. | Full administrative visibility, including requester identity and complete audit histories. |
 
@@ -193,8 +193,8 @@ Use separate non-production test accounts for **Administrator**, **Student/Staff
    - Sign in as **Administrator** and open **Users & Technicians** (`/admin/users`).
    - Invite Technician A and Technician B by email via the **Invite Technician** form.
    - Open each invitation link (`/accept-invitation?token=...`, sent via email or displayed directly in development mode when SMTP is unconfigured) to set each technician's display name and password.
-3. **Student/Staff (`STUDENT_STAFF`)**:
-   - Open `http://localhost:5173/register` and register a student/staff account. Public registration always creates `STUDENT_STAFF`.
+3. **Student/Staff (`STUDENT / STAFF`)**:
+   - Open `http://localhost:5173/register` and register a student/staff account. Public registration always creates `STUDENT / STAFF`.
 
 ### Main End-to-End Demo Scenario (Steps 1–16)
 
@@ -222,12 +222,13 @@ Use separate non-production test accounts for **Administrator**, **Student/Staff
   - `GET /api/v1/health` — Service health and uptime
   - `GET /api/v1/health/db` — PostgreSQL connectivity check
 - **Authentication & Lifecycle**:
-  - `POST /api/v1/auth/register` — Public registration (strictly creates `STUDENT_STAFF`)
+  - `POST /api/v1/auth/register` — Public registration (`STUDENT` or `STAFF` only)
   - `POST /api/v1/auth/login` — Sign in and return Supabase session + trusted CampuFix profile
+  - `POST /api/v1/auth/logout` — Authenticated session revocation
   - `POST /api/v1/auth/forgot-password` — Generic password recovery (prevents account enumeration)
   - `GET /api/v1/auth/invitations/validate?token=...` — Validate invitation token
-  - `POST /api/v1/auth/invitations/accept` — Invitee sets password and activates `TECHNICIAN` account
-  - `POST /api/v1/admin/invitations` — Admin invites technician (token hash stored, raw token never saved)
+  - `POST /api/v1/auth/invitations/accept` — Invitee sets password and activates `TECHNICIAN` or `ADMIN` account
+  - `POST /api/v1/admin/invitations` — Admin invites technician or admin (token hash stored, raw token never saved)
   - `GET /api/v1/auth/me` — Authenticated profile verification via Supabase JWT
 - **User Management**:
   - `GET /api/v1/users/me` — Current user profile
@@ -245,9 +246,12 @@ Use separate non-production test accounts for **Administrator**, **Student/Staff
   - `GET /api/v1/categories`, `GET /api/v1/categories/:categoryId`, `POST /api/v1/categories`, `PATCH /api/v1/categories/:categoryId` — Maintenance category lookup and admin management
   - `POST /api/v1/locations/validate` — Validates `Campus → Block (optional) → Floor (optional) → Room (optional)` hierarchy and common area details
 - **Maintenance Requests**:
-  - `POST /api/v1/requests` — Submit a maintenance request (`STUDENT_STAFF` only; `requesterId` strictly derived from authenticated user; records initial `SUBMITTED` status history)
-  - `GET /api/v1/requests` — Paginated, filterable request listing (own requests for `STUDENT_STAFF`, all requests with reporter identity for `ADMIN`, assigned requests with privacy-safe DTOs for `TECHNICIAN`)
+  - `POST /api/v1/requests` — Submit a maintenance request (`STUDENT` or `STAFF` only; requires `title` 5–120 chars, `description` 20–2,000 chars, active category, `campusId`, and `blockId`; assigns unique `requestNumber`, `SUBMITTED` status, and default `MEDIUM` priority; supports `Idempotency-Key`)
+  - `GET /api/v1/requests` — Paginated, filterable request listing (own requests for `STUDENT`/`STAFF`, all requests with reporter identity for `ADMIN`, assigned requests with privacy-safe DTOs for `TECHNICIAN`)
   - `GET /api/v1/requests/:requestId` — Role-specific request detail (reporter identity omitted for technicians)
+  - `POST /api/v1/requests/:requestId/attachments` — Upload 1–5 verified images (JPG/JPEG/PNG/WEBP, ≤ 5 MB each, max 5 per request)
+  - `GET /api/v1/requests/:requestId/attachments/:attachmentId` — Private authenticated attachment download
+  - `DELETE /api/v1/requests/:requestId/attachments/:attachmentId` — Owner/Admin attachment removal
   - `POST /api/v1/requests/:requestId/cancel` — Eligible owner cancellation before work begins (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED` → `CANCELLED`)
   - `GET /api/v1/requests/:requestId/status-history` — Status transition history (privacy-safe DTOs for technicians and students)
   - `GET /api/v1/requests/:requestId/assignment-history` — Technician assignment and reassignment history

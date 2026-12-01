@@ -4,6 +4,7 @@ import { User } from "@supabase/supabase-js";
 import { AppError } from "./errorHandler.js";
 import {
   verifyAccessToken,
+  assertEmailVerificationEligibility,
   getOrCreateProfileForAuthUser
 } from "../modules/auth/auth.service.js";
 
@@ -49,6 +50,7 @@ export async function authenticate(
     }
 
     const authUser = await verifyAccessToken(token);
+    assertEmailVerificationEligibility(authUser);
     const profile = await getOrCreateProfileForAuthUser(authUser);
 
     if (profile.accountStatus === AccountStatus.SUSPENDED) {

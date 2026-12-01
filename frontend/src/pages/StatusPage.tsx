@@ -170,7 +170,7 @@ export const StatusPage: React.FC = () => {
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500">
-            Phase 9 acceptance: Role-based screens (STUDENT_STAFF, ADMIN, TECHNICIAN), request submission, workflow transitions, priority &amp; technician assignment, resolution verification, and privacy-safe DTOs connected to live APIs.
+            Phase 9 acceptance: Role-based screens (STUDENT, STAFF, ADMIN, TECHNICIAN), request submission, workflow transitions, priority &amp; technician assignment, resolution verification, and privacy-safe DTOs connected to live APIs.
           </div>
         </div>
       </div>

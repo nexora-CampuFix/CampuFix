@@ -68,11 +68,11 @@ export const RequestsPage: React.FC = () => {
   const baseId = useId();
   const cancelDialogRef = useRef<HTMLDialogElement | null>(null);
 
-  const isStudentStaff = profile?.role === "STUDENT_STAFF";
+  const isStudentStaff = profile?.role === "STUDENT" || profile?.role === "STAFF";
   const isAdmin = profile?.role === "ADMIN";
   const isTechnician = profile?.role === "TECHNICIAN";
 
-  // Submission form state (STUDENT_STAFF only)
+  // Submission form state (STUDENT / STAFF only)
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [locationSelection, setLocationSelection] =
@@ -88,6 +88,7 @@ export const RequestsPage: React.FC = () => {
     title?: string;
     description?: string;
     campusId?: string;
+    blockId?: string;
     categoryId?: string;
   }>({});
   const [submitting, setSubmitting] = useState(false);
@@ -240,19 +241,19 @@ export const RequestsPage: React.FC = () => {
 
   const validateTitleField = (value: string): string | undefined => {
     const trimmed = value.trim();
-    if (!trimmed) {
-      return "Please enter a brief title describing the maintenance issue.";
+    if (trimmed.length < 5) {
+      return "Title must be at least 5 characters.";
     }
-    if (trimmed.length > 200) {
-      return "Title must not exceed 200 characters.";
+    if (trimmed.length > 120) {
+      return "Title must not exceed 120 characters.";
     }
     return undefined;
   };
 
   const validateDescriptionField = (value: string): string | undefined => {
     const trimmed = value.trim();
-    if (!trimmed) {
-      return "Please provide a description of the problem.";
+    if (trimmed.length < 20) {
+      return "Description must be at least 20 characters.";
     }
     if (trimmed.length > 2000) {
       return "Description must not exceed 2000 characters.";
@@ -269,12 +270,16 @@ export const RequestsPage: React.FC = () => {
       title?: string;
       description?: string;
       campusId?: string;
+      blockId?: string;
       categoryId?: string;
     } = {
       title: validateTitleField(title),
       description: validateDescriptionField(description),
       campusId: !locationSelection.campusId
         ? "Please select a campus."
+        : undefined,
+      blockId: !locationSelection.blockId
+        ? "Please select a building."
         : undefined,
       categoryId: !locationSelection.categoryId
         ? "Please select a maintenance category."
@@ -286,6 +291,7 @@ export const RequestsPage: React.FC = () => {
       nextErrors.title ||
       nextErrors.description ||
       nextErrors.campusId ||
+      nextErrors.blockId ||
       nextErrors.categoryId
     ) {
       return;
@@ -298,7 +304,7 @@ export const RequestsPage: React.FC = () => {
         description: description.trim(),
         categoryId: locationSelection.categoryId || "",
         campusId: locationSelection.campusId,
-        blockId: locationSelection.blockId,
+        blockId: locationSelection.blockId || "",
         floorId: locationSelection.floorId,
         roomId: locationSelection.roomId,
         additionalLocationDetails:
@@ -309,7 +315,7 @@ export const RequestsPage: React.FC = () => {
       setDescription("");
       setFieldErrors({});
       setSubmitSuccess(
-        `Request "${created.title}" submitted with initial status ${created.status}.`
+        `Request ${created.requestNumber} ("${created.title}") submitted with status ${created.status} and priority ${created.priority ?? "MEDIUM"}.`
       );
       setSelectedRequest(created);
       setPage(1);

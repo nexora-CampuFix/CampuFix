@@ -19,12 +19,29 @@ interface BucketEntry {
 
 const stores = new Map<string, Map<string, BucketEntry>>();
 let globalRateLimitOverride: number | null = null;
+const prefixRateLimitOverrides = new Map<string, number>();
 
 /**
- * Allows tests to temporarily override maxRequests (or set null to restore defaults).
+ * Allows tests to temporarily override maxRequests (optionally scoped to a keyPrefix,
+ * or pass null to restore defaults).
  */
-export function setRateLimitMaxOverride(maxRequests: number | null): void {
+export function setRateLimitMaxOverride(
+  maxRequests: number | null,
+  keyPrefix?: string
+): void {
+  if (keyPrefix) {
+    if (maxRequests === null) {
+      prefixRateLimitOverrides.delete(keyPrefix);
+    } else {
+      prefixRateLimitOverrides.set(keyPrefix, maxRequests);
+    }
+    return;
+  }
+
   globalRateLimitOverride = maxRequests;
+  if (maxRequests === null) {
+    prefixRateLimitOverrides.clear();
+  }
 }
 
 /**
@@ -40,9 +57,11 @@ function resolveClientKey(req: Request): string {
   if (req.userProfile?.id) {
     return `user:${req.userProfile.id}`;
   }
-  const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.trim().length > 0) {
-    return `ip:${forwarded.split(",")[0]!.trim()}`;
+  if (req.app?.get("trust proxy")) {
+    const forwarded = req.headers["x-forwarded-for"];
+    if (typeof forwarded === "string" && forwarded.trim().length > 0) {
+      return `ip:${forwarded.split(",")[0]!.trim()}`;
+    }
   }
   return `ip:${req.ip || req.socket?.remoteAddress || "unknown"}`;
 }
@@ -57,7 +76,10 @@ export function createRateLimiter(options: RateLimiterOptions) {
 
   return (req: Request, res: Response, next: NextFunction): void => {
     const now = Date.now();
-    const effectiveMax = globalRateLimitOverride ?? options.maxRequests;
+    const effectiveMax =
+      prefixRateLimitOverrides.get(prefix) ??
+      globalRateLimitOverride ??
+      options.maxRequests;
     const key = resolveClientKey(req);
 
     let entry = store.get(key);
@@ -111,5 +133,16 @@ export const apiRateLimiter = createRateLimiter({
   keyPrefix: "api",
   windowMs: 60 * 1000,
   maxRequests: 200
+});
+
+/**
+ * Per-identity rate limiter for authenticated maintenance request endpoints.
+ * Must be mounted after `authenticate` so `req.userProfile.id` is used as the bucket key.
+ */
+export const requestsRateLimiter = createRateLimiter({
+  keyPrefix: "requests",
+  windowMs: 60 * 1000,
+  maxRequests: 60,
+  message: "Too many maintenance request operations, please try again later"
 });
 

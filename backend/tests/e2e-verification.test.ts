@@ -358,7 +358,7 @@ describe("CampuFix - P10 End-to-End Verification and Security Suite", () => {
         });
 
       expect(regRes.status).toBe(201);
-      expect(regRes.body.data.profile.role).toBe(UserRole.STUDENT_STAFF);
+      expect(regRes.body.data.profile.role).toBe(UserRole.STUDENT);
       expect(regRes.body.data.profile.accountStatus).toBe(AccountStatus.ACTIVE);
       createdAuthUserIds.push(regRes.body.data.profile.authUserId as string);
 
@@ -372,7 +372,7 @@ describe("CampuFix - P10 End-to-End Verification and Security Suite", () => {
 
       expect(studentLoginRes.status).toBe(200);
       expect(studentLoginRes.body.data.profile.role).toBe(
-        UserRole.STUDENT_STAFF
+        UserRole.STUDENT
       );
       const studentToken = studentLoginRes.body.data.session
         .accessToken as string;
@@ -382,7 +382,7 @@ describe("CampuFix - P10 End-to-End Verification and Security Suite", () => {
         authUserId: studentLoginRes.body.data.profile.authUserId as string,
         email: studentEmail,
         displayName: studentDisplayName,
-        role: UserRole.STUDENT_STAFF,
+        role: UserRole.STUDENT,
         password: TEST_PASSWORD,
         accessToken: studentToken
       };
@@ -437,7 +437,7 @@ describe("CampuFix - P10 End-to-End Verification and Security Suite", () => {
         id: studentA.id,
         email: studentA.email,
         displayName: studentA.displayName,
-        role: UserRole.STUDENT_STAFF
+        role: UserRole.STUDENT
       });
 
       // Step 6: Admin approves the request and sets priority (UNDER_REVIEW -> APPROVED)
@@ -780,7 +780,7 @@ describe("CampuFix - P10 End-to-End Verification and Security Suite", () => {
         authUserId: loginBRes.body.data.profile.authUserId as string,
         email: studentBEmail,
         displayName: "P10 Second Student",
-        role: UserRole.STUDENT_STAFF,
+        role: UserRole.STUDENT,
         password: TEST_PASSWORD,
         accessToken: loginBRes.body.data.session.accessToken as string
       };

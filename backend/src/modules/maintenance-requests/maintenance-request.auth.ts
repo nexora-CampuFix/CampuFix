@@ -1,5 +1,6 @@
 import { AccountStatus, Prisma, UserProfile, UserRole } from "@prisma/client";
 import { AppError } from "../../middleware/errorHandler.js";
+import { isRequesterRole } from "../../middleware/authorize.js";
 
 export interface RequestAccessTarget {
   id?: string;
@@ -22,7 +23,7 @@ function assertActiveActor(actor: UserProfile): void {
 export function assertCanCreateRequest(actor: UserProfile): void {
   assertActiveActor(actor);
 
-  if (actor.role !== UserRole.STUDENT_STAFF) {
+  if (!isRequesterRole(actor.role)) {
     throw new AppError(
       "Only students and staff can submit maintenance requests",
       403,
@@ -62,7 +63,7 @@ export function assertRequestOwnership(
     return;
   }
 
-  if (actor.role !== UserRole.STUDENT_STAFF || actor.id !== request.requesterId) {
+  if (!isRequesterRole(actor.role) || actor.id !== request.requesterId) {
     throw new AppError(
       "You do not have permission to access this maintenance request",
       403,
@@ -114,7 +115,7 @@ export function assertRequestReadAccess(
     return;
   }
 
-  if (actor.role === UserRole.STUDENT_STAFF) {
+  if (isRequesterRole(actor.role)) {
     assertRequestOwnership(actor, request);
     return;
   }
@@ -160,7 +161,7 @@ export function buildRequestAccessWhere(
     };
   }
 
-  if (actor.role === UserRole.STUDENT_STAFF) {
+  if (isRequesterRole(actor.role)) {
     const base: Prisma.MaintenanceRequestWhereInput = {
       requesterId: actor.id
     };

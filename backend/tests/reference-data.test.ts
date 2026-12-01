@@ -107,7 +107,7 @@ describe("CampuFix - P06 Reference Data (Campuses, Locations & Categories)", () 
     );
     studentActor = await createActor(
       "p06student",
-      UserRole.STUDENT_STAFF,
+      UserRole.STUDENT,
       "P06 StudentReporterSecret"
     );
     techActor = await createActor(
@@ -216,7 +216,7 @@ describe("CampuFix - P06 Reference Data (Campuses, Locations & Categories)", () 
       }
     });
 
-    it("rejects STUDENT_STAFF and TECHNICIAN from creating or updating campuses, blocks, floors, rooms, or categories with 403 FORBIDDEN", async () => {
+    it("rejects STUDENT and TECHNICIAN from creating or updating campuses, blocks, floors, rooms, or categories with 403 FORBIDDEN", async () => {
       installMockTokenVerifier();
 
       const fakeId = "00000000-0000-4000-8000-000000000000";
@@ -642,6 +642,7 @@ describe("CampuFix - P06 Reference Data (Campuses, Locations & Categories)", () 
       // and verify retrieval via GET /api/v1/requests/:requestId across roles
       const outdoorRequest = await prisma.maintenanceRequest.create({
         data: {
+          requestNumber: `CF-REF-${runId}-1`,
           title: `Broken outdoor bench (${runId})`,
           description: "Wooden bench slats are cracked in the outdoor area.",
           categoryId,
@@ -659,6 +660,7 @@ describe("CampuFix - P06 Reference Data (Campuses, Locations & Categories)", () 
 
       const corridorToiletRequest = await prisma.maintenanceRequest.create({
         data: {
+          requestNumber: `CF-REF-${runId}-2`,
           title: `Leaking toilet faucet on Floor 1 (${runId})`,
           description: "Continuous water leak in the Floor 1 common toilet.",
           categoryId,

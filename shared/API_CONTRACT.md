@@ -97,7 +97,7 @@ Supabase Auth handles registration and login, coordinated with CampuFix user pro
 
 ### POST /api/v1/auth/register
 
-Public registration for students and staff. Always creates a `STUDENT_STAFF` profile. Attempting to pass a privileged role (`ADMIN` or `TECHNICIAN`) returns `403 FORBIDDEN_ROLE_SELECTION`.
+Public registration for students and staff. Accepts optional `"role": "STUDENT" | "STAFF"` (defaults to `STUDENT`). Attempting to pass a privileged role (`ADMIN` or `TECHNICIAN`) returns `403 FORBIDDEN_ROLE_SELECTION`.
 
 **Request Body:**
 ```json
@@ -117,7 +117,7 @@ Public registration for students and staff. Always creates a `STUDENT_STAFF` pro
       "authUserId": "supabase-auth-uuid",
       "email": "student@example.com",
       "displayName": "Alex Morgan",
-      "role": "STUDENT_STAFF",
+      "role": "STUDENT",
       "accountStatus": "ACTIVE",
       "createdAt": "2026-11-03T14:00:00.000Z",
       "updatedAt": "2026-11-03T14:00:00.000Z"
@@ -154,7 +154,7 @@ Authenticates a user with email and password via Supabase Auth and returns the s
       "authUserId": "supabase-auth-uuid",
       "email": "student@example.com",
       "displayName": "Alex Morgan",
-      "role": "STUDENT_STAFF",
+      "role": "STUDENT",
       "accountStatus": "ACTIVE",
       "createdAt": "2026-11-03T14:00:00.000Z",
       "updatedAt": "2026-11-03T14:00:00.000Z"
@@ -169,6 +169,10 @@ Authenticates a user with email and password via Supabase Auth and returns the s
 }
 ```
 
+### POST /api/v1/auth/logout
+
+Authenticated (`Authorization: Bearer <supabase_access_token>`). Revokes the active Supabase session without relinking or mutating profile identity. Returns `200 { data: { message: "Logged out successfully" } }` or `401 UNAUTHORIZED`.
+
 ### GET /api/v1/auth/me
 
 Verifies the `Authorization: Bearer <supabase_access_token>` header using Supabase Auth and returns the authenticated CampuFix profile.
@@ -182,7 +186,7 @@ Verifies the `Authorization: Bearer <supabase_access_token>` header using Supaba
       "authUserId": "supabase-auth-uuid",
       "email": "student@example.com",
       "displayName": "Alex Morgan",
-      "role": "STUDENT_STAFF",
+      "role": "STUDENT",
       "accountStatus": "ACTIVE",
       "createdAt": "2026-11-03T14:00:00.000Z",
       "updatedAt": "2026-11-03T14:00:00.000Z"
@@ -299,24 +303,34 @@ Returns `200 { data: { valid: true, location: ValidatedLocationHierarchyDto } }`
 ## Maintenance Requests (Implemented in P05 & P07)
 
 ### POST /api/v1/requests
-Authenticated `STUDENT_STAFF` only (`401` unauthenticated, `403` for `ADMIN` and `TECHNICIAN`).
+Authenticated `STUDENT` or `STAFF` only (`401` unauthenticated, `403` for `ADMIN` and `TECHNICIAN`). Supports optional `Idempotency-Key` header (or `idempotencyKey` body field) to prevent duplicate submissions on retries.
 Body:
 ```json
 {
   "title": "Broken classroom light",
-  "description": "The ceiling light is not working.",
+  "description": "The ceiling light above the front whiteboard is flickering.",
   "categoryId": "uuid",
   "campusId": "uuid",
-  "blockId": null,
+  "blockId": "uuid",
   "floorId": null,
   "roomId": null,
   "additionalLocationDetails": "Near the main corridor"
 }
 ```
+- `title` (5–120 chars after trim), `description` (20–2,000 chars after trim), `categoryId`, `campusId`, and `blockId` are required; `floorId`, `roomId`, and `additionalLocationDetails` are optional. Invalid inputs return `400 VALIDATION_ERROR` with `error.fields`.
 - `requesterId` is strictly derived from the authenticated user (`req.userProfile.id`). Any `requesterId`, `requester`, `status`, `priority`, or `assignedTechnicianId` supplied in the request body is stripped/ignored.
-- Validates active `categoryId` (`400 INVALID_CATEGORY`) and active location hierarchy (`Campus → Block (optional) → Floor (optional) → Room (optional)` via `validateLocationHierarchy`, `400 INVALID_LOCATION_HIERARCHY`).
-- Atomically creates the `MaintenanceRequest` (`status: "SUBMITTED"`, `priority: null`) and initial `RequestStatusHistory` (`previousStatus: null`, `newStatus: "SUBMITTED"`), and records a `REQUEST_CREATED` audit log.
+- Validates active `categoryId` (`400 INVALID_CATEGORY`) and active location hierarchy (`Campus → Block → Floor (optional) → Room (optional)` via `validateLocationHierarchy`, `400 INVALID_LOCATION_HIERARCHY`).
+- Atomically creates the `MaintenanceRequest` with a unique human-readable `requestNumber` (`CF-YYYY-NNNNNN`), `status: "SUBMITTED"`, `priority: "MEDIUM"`, and initial `RequestStatusHistory` (`previousStatus: null`, `newStatus: "SUBMITTED"`), and records a `REQUEST_CREATED` audit log.
 - Returns `201 { data: { request: StudentMaintenanceRequestDto } }`.
+
+### POST /api/v1/requests/:requestId/attachments
+Authenticated request owner (`STUDENT` or `STAFF`) only. Uploads 1–5 verified images (`JPG`, `JPEG`, `PNG`, `WEBP`, ≤ 5 MB each, max 5 attachments per request) via `{ files: [{ fileName, mimeType, contentBase64 }] }`. Validates magic bytes (`400 INVALID_ATTACHMENT_CONTENT`), size (`400 ATTACHMENT_TOO_LARGE`), and total count (`400 ATTACHMENT_LIMIT_EXCEEDED`), with atomic cleanup on storage failure. Returns `201 { data: { attachments: AttachmentDto[] } }`.
+
+### GET /api/v1/requests/:requestId/attachments/:attachmentId
+Authenticated. Enforces request read access (`STUDENT`/`STAFF` owner, assigned `TECHNICIAN`, or `ADMIN`). Streams the private attachment with `X-Content-Type-Options: nosniff`.
+
+### DELETE /api/v1/requests/:requestId/attachments/:attachmentId
+Authenticated owner or `ADMIN`. Deletes the attachment record and stored file.
 
 ### GET /api/v1/requests
 Authenticated. Supports query parameters:
@@ -328,17 +342,17 @@ Authenticated. Supports query parameters:
 - `page` (default `1`), `limit` (default `25`, max `100`)
 
 List results and DTOs depend on role:
-- `STUDENT_STAFF`: own requests only (`StudentMaintenanceRequestDto[]`).
+- `STUDENT / STAFF`: own requests only (`StudentMaintenanceRequestDto[]`).
 - `ADMIN`: all requests (`AdminMaintenanceRequestDto[]`, including `requester` identity).
 - `TECHNICIAN`: assigned requests only (`TechnicianMaintenanceRequestDto[]`, omitting all reporter identity fields).
 
 Returns `200 { data: { requests: RoleSpecificMaintenanceRequestDto[] }, meta: { page, limit, total, totalPages } }`.
 
 ### GET /api/v1/requests/:requestId
-Authenticated. Enforces ownership (`STUDENT_STAFF`), assignment (`TECHNICIAN`), or full access (`ADMIN`). Returns `200 { data: { request: RoleSpecificMaintenanceRequestDto } }`, `403 FORBIDDEN`, or `404 REQUEST_NOT_FOUND`.
+Authenticated. Enforces ownership (`STUDENT / STAFF`), assignment (`TECHNICIAN`), or full access (`ADMIN`). Returns `200 { data: { request: RoleSpecificMaintenanceRequestDto } }`, `403 FORBIDDEN`, or `404 REQUEST_NOT_FOUND`.
 
 ### POST /api/v1/requests/:requestId/cancel
-Authenticated `STUDENT_STAFF` request owner only (`403 FORBIDDEN` for non-owners, `TECHNICIAN`, or `ADMIN`). Optional body: `{ "note"?: string | null }`.
+Authenticated `STUDENT / STAFF` request owner only (`403 FORBIDDEN` for non-owners, `TECHNICIAN`, or `ADMIN`). Optional body: `{ "note"?: string | null }`.
 - Eligible only before technician work begins (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`).
 - Rejects cancellation when status is `IN_PROGRESS`, `RESOLVED`, `CLOSED`, `REJECTED`, or `CANCELLED` with `400 INVALID_STATUS_TRANSITION`.
 - Atomically updates request status to `CANCELLED`, appends a `RequestStatusHistory` record (`previousStatus -> CANCELLED`), and records a `REQUEST_CANCELLED` audit log.
@@ -346,7 +360,7 @@ Authenticated `STUDENT_STAFF` request owner only (`403 FORBIDDEN` for non-owners
 
 ## Administrative Workflow (Implemented in P08)
 
-All administrative workflow actions require `ADMIN` (`401 UNAUTHORIZED` if unauthenticated, `403 FORBIDDEN` for `STUDENT_STAFF` and `TECHNICIAN`). Any untrusted `status` field in the request body is stripped/ignored.
+All administrative workflow actions require `ADMIN` (`401 UNAUTHORIZED` if unauthenticated, `403 FORBIDDEN` for `STUDENT / STAFF` and `TECHNICIAN`). Any untrusted `status` field in the request body is stripped/ignored.
 
 ### POST /api/v1/requests/:requestId/review
 Transitions a request from `SUBMITTED` to `UNDER_REVIEW` (`400 INVALID_STATUS_TRANSITION` from any other status).
@@ -388,14 +402,14 @@ Body: `{ "technicianId": "uuid", "note"?: string | null }`.
 Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
 
 ### POST /api/v1/requests/:requestId/close
-Verifies resolved work and transitions a `RESOLVED` request to `CLOSED` (`400 INVALID_STATUS_TRANSITION` from any other status). Only `ADMIN` may close requests (`403 FORBIDDEN` for `TECHNICIAN` and `STUDENT_STAFF`).
+Verifies resolved work and transitions a `RESOLVED` request to `CLOSED` (`400 INVALID_STATUS_TRANSITION` from any other status). Only `ADMIN` may close requests (`403 FORBIDDEN` for `TECHNICIAN` and `STUDENT / STAFF`).
 Optional body: `{ "note"?: string | null }`.
 Atomically sets `status: "CLOSED"` and `closedAt`, appends a `RequestStatusHistory` entry (`RESOLVED -> CLOSED`), and records a `REQUEST_CLOSED` audit log.
 Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
 
 ## Technician Workflow (Implemented in P08)
 
-Only the currently assigned `TECHNICIAN` (`request.assignedTechnicianId === currentUser.id`) may perform these actions (`403 FORBIDDEN` for `ADMIN`, `STUDENT_STAFF`, or unassigned technicians). Responses use `TechnicianMaintenanceRequestDto` and omit all reporter identity fields.
+Only the currently assigned `TECHNICIAN` (`request.assignedTechnicianId === currentUser.id`) may perform these actions (`403 FORBIDDEN` for `ADMIN`, `STUDENT / STAFF`, or unassigned technicians). Responses use `TechnicianMaintenanceRequestDto` and omit all reporter identity fields.
 
 ### POST /api/v1/requests/:requestId/start
 Transitions an `ASSIGNED` request to `IN_PROGRESS` (`400 INVALID_STATUS_TRANSITION` from any other status).
@@ -418,7 +432,7 @@ Returns `200 { data: { statusHistory: Array<PrivacySafeStatusHistoryDto | AdminS
 ### GET /api/v1/requests/:requestId/assignment-history
 Returns `200 { data: { assignmentHistory: Array<TechnicianAssignmentHistoryDto | AdminAssignmentHistoryDto> } }`.
 
-Responses are filtered according to role and reporter privacy rules (`TECHNICIAN` and `STUDENT_STAFF` status history omits `actorUserId` and `actor`).
+Responses are filtered according to role and reporter privacy rules (`TECHNICIAN` and `STUDENT / STAFF` status history omits `actorUserId` and `actor`).
 
 ## Request Creation Example
 

@@ -121,12 +121,12 @@ describe("CampuFix - P09 Frontend API Integration (Role-Based Screens, Forms, Wo
     adminActor = await createActor("admin", UserRole.ADMIN, "P09 Admin User");
     studentActor = await createActor(
       "student1",
-      UserRole.STUDENT_STAFF,
+      UserRole.STUDENT,
       "P09 Confidential Reporter"
     );
     otherStudentActor = await createActor(
       "student2",
-      UserRole.STUDENT_STAFF,
+      UserRole.STUDENT,
       "P09 Second Student"
     );
     tech1Actor = await createActor(
@@ -252,7 +252,7 @@ describe("CampuFix - P09 Frontend API Integration (Role-Based Screens, Forms, Wo
 
       expect(meRes.status).toBe(200);
       expect(meRes.body.data.user.id).toBe(studentActor.id);
-      expect(meRes.body.data.user.role).toBe(UserRole.STUDENT_STAFF);
+      expect(meRes.body.data.user.role).toBe(UserRole.STUDENT);
 
       // Update displayName as used by ProfilePage.tsx
       const patchRes = await request(app)
@@ -273,9 +273,9 @@ describe("CampuFix - P09 Frontend API Integration (Role-Based Screens, Forms, Wo
     });
   });
 
-  describe("2. Complete Role-Based Frontend Workflow (STUDENT_STAFF -> ADMIN -> TECHNICIAN -> ADMIN)", () => {
+  describe("2. Complete Role-Based Frontend Workflow (STUDENT -> ADMIN -> TECHNICIAN -> ADMIN)", () => {
     it("executes the full frontend API workflow across all three roles while enforcing ownership and reporter privacy", async () => {
-      // Step A: STUDENT_STAFF loads reference data for LocationSelector.tsx
+      // Step A: STUDENT loads reference data for LocationSelector.tsx
       const [campusesRes, blocksRes, floorsRes, roomsRes, categoriesRes] =
         await Promise.all([
           request(app)
@@ -301,7 +301,7 @@ describe("CampuFix - P09 Frontend API Integration (Role-Based Screens, Forms, Wo
       expect(roomsRes.status).toBe(200);
       expect(categoriesRes.status).toBe(200);
 
-      // Step B: STUDENT_STAFF submits request via RequestsPage.tsx form
+      // Step B: STUDENT submits request via RequestsPage.tsx form
       const createRes = await request(app)
         .post("/api/v1/requests")
         .set("Authorization", `Bearer ${studentActor.token}`)
@@ -412,7 +412,7 @@ describe("CampuFix - P09 Frontend API Integration (Role-Based Screens, Forms, Wo
       expect(startRes.status).toBe(200);
       expect(startRes.body.data.request.status).toBe(RequestStatus.IN_PROGRESS);
 
-      // Once IN_PROGRESS, STUDENT_STAFF cancellation is rejected by backend
+      // Once IN_PROGRESS, STUDENT cancellation is rejected by backend
       const lateCancelRes = await request(app)
         .post(`/api/v1/requests/${requestId}/cancel`)
         .set("Authorization", `Bearer ${studentActor.token}`)
