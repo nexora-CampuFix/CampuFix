@@ -1,4 +1,4 @@
-export type UserRole = "STUDENT_STAFF" | "ADMIN" | "TECHNICIAN";
+export type UserRole = "STUDENT" | "STAFF" | "ADMIN" | "TECHNICIAN";
 export type AccountStatus = "ACTIVE" | "SUSPENDED";
 
 export interface UserProfile {

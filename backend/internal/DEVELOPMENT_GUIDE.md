@@ -139,7 +139,7 @@ Supabase email links (signup confirmation, password reset) redirect to the proje
 
 ## 10. Local Demo Guide (P10)
 
-This section provides step-by-step instructions to set up, run, and demonstrate the complete CampuFix MVP locally across all three roles (`STUDENT_STAFF`, `ADMIN`, `TECHNICIAN`).
+This section provides step-by-step instructions to set up, run, and demonstrate the complete CampuFix MVP locally across all three roles (`STUDENT / STAFF`, `ADMIN`, `TECHNICIAN`).
 
 ### 10.1 Prerequisites
 
@@ -250,9 +250,9 @@ Prepare four distinct non-production accounts for the end-to-end demonstration:
    - Open the invitation link (delivered via email if SMTP is configured, or displayed directly as a fallback `inviteUrl` in development when SMTP delivery is unconfigured/offline) at `/accept-invitation?token=...`.
    - Set Technician A's display name and password to activate the `TECHNICIAN` account.
    - Repeat for Technician B.
-3. **Student/Staff (`STUDENT_STAFF`)**:
+3. **Student/Staff (`STUDENT / STAFF`)**:
    - Open `http://localhost:5173/register` and self-register with a test email, display name, and password.
-   - Public registration strictly creates an `ACTIVE` `STUDENT_STAFF` account.
+   - Public registration strictly creates an `ACTIVE` `STUDENT / STAFF` account.
 
 ### 10.6 End-to-End Demo Walkthrough (Main 16-Step Lifecycle)
 

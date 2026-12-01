@@ -54,7 +54,7 @@ export const RegisterPage: React.FC = () => {
           Create a CampuFix account to submit and track campus maintenance requests.
         </p>
         <div className="mt-2 inline-block px-2.5 py-0.5 rounded bg-indigo-50 border border-indigo-100 text-xs text-indigo-700 font-medium">
-          Account Type: STUDENT_STAFF (Public Registration)
+          Account Type: STUDENT / STAFF (Public Registration)
         </div>
       </div>
 

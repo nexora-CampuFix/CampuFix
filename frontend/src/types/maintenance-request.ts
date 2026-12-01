@@ -30,7 +30,7 @@ export interface ReporterIdentitySummary {
   id: string;
   email: string;
   displayName: string;
-  role: "STUDENT_STAFF" | "ADMIN" | "TECHNICIAN";
+  role: "STUDENT" | "STAFF" | "ADMIN" | "TECHNICIAN";
 }
 
 export interface TechnicianSummary {
@@ -61,8 +61,18 @@ export interface AssignmentHistoryEntry {
   actor?: ReporterIdentitySummary | null;
 }
 
+export interface AttachmentItem {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+  url: string;
+}
+
 export interface MaintenanceRequestItem {
   id: string;
+  requestNumber: string;
   title: string;
   description: string;
   categoryId: string;
@@ -97,6 +107,7 @@ export interface MaintenanceRequestItem {
   requester?: ReporterIdentitySummary;
   statusHistories: StatusHistoryEntry[];
   assignmentHistories?: AssignmentHistoryEntry[];
+  attachments?: AttachmentItem[];
 }
 
 export interface PaginationMeta {
@@ -116,10 +127,11 @@ export interface CreateMaintenanceRequestPayload {
   description: string;
   categoryId: string;
   campusId: string;
-  blockId?: string | null;
+  blockId: string;
   floorId?: string | null;
   roomId?: string | null;
   additionalLocationDetails?: string | null;
+  idempotencyKey?: string;
 }
 
 export interface ListMaintenanceRequestsParams {

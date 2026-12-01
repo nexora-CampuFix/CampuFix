@@ -23,6 +23,10 @@ import {
 } from "../src/modules/auth/auth.service.js";
 import { resetAllRateLimiters } from "../src/middleware/rateLimiter.js";
 import { AppError } from "../src/middleware/errorHandler.js";
+import {
+  setAttachmentStorage,
+  resetAttachmentStorage
+} from "../src/modules/maintenance-requests/maintenance-request.attachments.js";
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 });
 
@@ -122,12 +126,12 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
     adminActor = await createActor("p07admin", UserRole.ADMIN, "P07 Admin");
     studentA = await createActor(
       "p07studenta",
-      UserRole.STUDENT_STAFF,
+      UserRole.STUDENT,
       "P07SecretStudentAlice"
     );
     studentB = await createActor(
       "p07studentb",
-      UserRole.STUDENT_STAFF,
+      UserRole.STUDENT,
       "P07SecretStudentBob"
     );
     tech1 = await createActor("p07tech1", UserRole.TECHNICIAN, "P07 Tech One");
@@ -251,6 +255,7 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
   afterEach(() => {
     resetTokenVerifier();
     resetAllRateLimiters();
+    resetAttachmentStorage();
   });
 
   afterAll(async () => {
@@ -318,7 +323,7 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
   });
 
   describe("1. Maintenance Request Creation & Initial Status History", () => {
-    it("allows STUDENT_STAFF to submit a valid request and records initial SUBMITTED status history", async () => {
+    it("allows STUDENT to submit a valid request and records initial SUBMITTED status history", async () => {
       installMockTokenVerifier();
 
       const res = await request(app)
@@ -354,7 +359,7 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
         assignedTechnicianId: null,
         assignedTechnician: null,
         status: RequestStatus.SUBMITTED,
-        priority: null,
+        priority: RequestPriority.MEDIUM,
         resolutionNotes: null,
         resolvedAt: null,
         closedAt: null
@@ -388,16 +393,16 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
       expect(audit).not.toBeNull();
     });
 
-    it("supports optional location levels (campus-only outdoor area and floor corridor/toilet without room)", async () => {
+    it("requires building (blockId) and supports optional floor/room levels", async () => {
       installMockTokenVerifier();
 
-      // Campus-only outdoor request
-      const outdoorRes = await request(app)
+      // Missing/null blockId must be rejected with 400 VALIDATION_ERROR
+      const missingBlockRes = await request(app)
         .post("/api/v1/requests")
         .set("Authorization", `Bearer ${studentA.token}`)
         .send({
           title: `Damaged walkway bollard light (${runId})`,
-          description: "Bollard light near main gate is knocked over.",
+          description: "Bollard light near main gate is knocked over and needs repair.",
           categoryId: categoryElectricalId,
           campusId: campusBId,
           blockId: null,
@@ -406,19 +411,9 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
           additionalLocationDetails: "Main gate pedestrian entrance"
         });
 
-      expect(outdoorRes.status).toBe(201);
-      createdRequestIds.push(outdoorRes.body.data.request.id);
-      expect(outdoorRes.body.data.request).toMatchObject({
-        campusId: campusBId,
-        blockId: null,
-        block: null,
-        floorId: null,
-        floor: null,
-        roomId: null,
-        room: null,
-        additionalLocationDetails: "Main gate pedestrian entrance",
-        status: RequestStatus.SUBMITTED
-      });
+      expect(missingBlockRes.status).toBe(400);
+      expect(missingBlockRes.body.error.code).toBe("VALIDATION_ERROR");
+      expect(missingBlockRes.body.error.fields?.blockId).toBeDefined();
 
       // Campus + Block + Floor common area (corridor/toilet) without room
       const corridorRes = await request(app)
@@ -459,6 +454,7 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
           description: "Attempting to spoof requesterId, status, and priority in body.",
           categoryId: categoryElectricalId,
           campusId: campusAId,
+          blockId: blockA1Id,
           requesterId: studentB.id,
           requester: {
             id: studentB.id,
@@ -478,7 +474,7 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
       expect(created.requesterId).toBe(studentA.id);
       expect(created.requesterId).not.toBe(studentB.id);
       expect(created.status).toBe(RequestStatus.SUBMITTED);
-      expect(created.priority).toBeNull();
+      expect(created.priority).toBe(RequestPriority.MEDIUM);
       expect(created.assignedTechnicianId).toBeNull();
     });
 
@@ -500,7 +496,7 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
           .set("Authorization", `Bearer ${nonStudent.token}`)
           .send({
             title: "Disallowed role request creation",
-            description: "Only STUDENT_STAFF may submit maintenance requests.",
+            description: "Only STUDENT may submit maintenance requests.",
             categoryId: categoryElectricalId,
             campusId: campusAId
           });
@@ -577,7 +573,8 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
           title: "Non-existent category",
           description: "Testing missing category ID",
           categoryId: "00000000-0000-4000-8000-000000000099",
-          campusId: campusAId
+          campusId: campusAId,
+          blockId: blockA1Id
         });
       expect(missingCatRes.status).toBe(400);
       expect(missingCatRes.body.error.code).toBe("INVALID_CATEGORY");
@@ -590,7 +587,8 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
           title: "Inactive category",
           description: "Testing inactive category ID",
           categoryId: inactiveCategoryId,
-          campusId: campusAId
+          campusId: campusAId,
+          blockId: blockA1Id
         });
       expect(inactiveCatRes.status).toBe(400);
       expect(inactiveCatRes.body.error.code).toBe("INVALID_CATEGORY");
@@ -602,11 +600,13 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
       const invalidLocations = [
         // Non-existent campus
         {
-          campusId: "00000000-0000-4000-8000-000000000088"
+          campusId: "00000000-0000-4000-8000-000000000088",
+          blockId: blockA1Id
         },
         // Inactive campus
         {
-          campusId: inactiveCampusId
+          campusId: inactiveCampusId,
+          blockId: blockA1Id
         },
         // Block belongs to Campus B, but Campus A is selected
         {
@@ -625,12 +625,6 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
           blockId: blockA1Id,
           floorId: floorA1Id,
           roomId: roomB201Id
-        },
-        // Skipped block (floorId provided without blockId)
-        {
-          campusId: campusAId,
-          blockId: null,
-          floorId: floorA1Id
         },
         // Skipped floor (roomId provided without floorId)
         {
@@ -729,7 +723,7 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
       });
     });
 
-    it("enforces ownership: STUDENT_STAFF only sees own requests in list and gets 403 FORBIDDEN on another user's request", async () => {
+    it("enforces ownership: STUDENT only sees own requests in list and gets 403 FORBIDDEN on another user's request", async () => {
       installMockTokenVerifier();
 
       const listARes = await request(app)
@@ -785,7 +779,7 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
         id: studentA.id,
         email: studentA.email,
         displayName: studentA.displayName,
-        role: UserRole.STUDENT_STAFF
+        role: UserRole.STUDENT
       });
     });
 
@@ -913,7 +907,8 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
             title: `Cancellable from ${eligibleStatus} (${runId})`,
             description: "Testing cancellation from eligible pre-work state.",
             categoryId: categoryElectricalId,
-            campusId: campusAId
+            campusId: campusAId,
+            blockId: blockA1Id
           });
         expect(createRes.status).toBe(201);
         const reqId = createRes.body.data.request.id;
@@ -964,7 +959,8 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
             title: `Non-cancellable in ${nonEligibleStatus} (${runId})`,
             description: "Testing cancellation rejection after work begins.",
             categoryId: categoryElectricalId,
-            campusId: campusAId
+            campusId: campusAId,
+            blockId: blockA1Id
           });
         const reqId = createRes.body.data.request.id;
         createdRequestIds.push(reqId);
@@ -1001,7 +997,8 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
           title: `Protected ownership cancellation test (${runId})`,
           description: "Only Student A owns this request.",
           categoryId: categoryElectricalId,
-          campusId: campusAId
+          campusId: campusAId,
+          blockId: blockA1Id
         });
       const reqId = createRes.body.data.request.id;
       createdRequestIds.push(reqId);
@@ -1021,6 +1018,241 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
         select: { status: true }
       });
       expect(stillSubmitted?.status).toBe(RequestStatus.SUBMITTED);
+    });
+  });
+
+  describe("5. Task 6: Request Number, Field-Level Validation, Idempotency & Attachments", () => {
+    // 1x1 valid PNG magic-byte payload
+    const validPngBase64 = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52
+    ]).toString("base64");
+
+    it("enforces title (5-120) and description (20-2000) lengths with structured field errors", async () => {
+      installMockTokenVerifier();
+
+      const res = await request(app)
+        .post("/api/v1/requests")
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({
+          title: "abc",
+          description: "Too short",
+          categoryId: categoryElectricalId,
+          campusId: campusAId,
+          blockId: blockA1Id
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe("VALIDATION_ERROR");
+      expect(res.body.error.fields.title).toBeDefined();
+      expect(res.body.error.fields.description).toBeDefined();
+    });
+
+    it("generates unique human-readable requestNumbers concurrently and honors Idempotency-Key", async () => {
+      installMockTokenVerifier();
+
+      const [r1, r2] = await Promise.all([
+        request(app)
+          .post("/api/v1/requests")
+          .set("Authorization", `Bearer ${studentA.token}`)
+          .send({
+            title: `Concurrent request one (${runId})`,
+            description: "Testing concurrent unique human-readable request number generation.",
+            categoryId: categoryElectricalId,
+            campusId: campusAId,
+            blockId: blockA1Id
+          }),
+        request(app)
+          .post("/api/v1/requests")
+          .set("Authorization", `Bearer ${studentA.token}`)
+          .send({
+            title: `Concurrent request two (${runId})`,
+            description: "Testing concurrent unique human-readable request number generation.",
+            categoryId: categoryElectricalId,
+            campusId: campusAId,
+            blockId: blockA1Id
+          })
+      ]);
+
+      expect(r1.status).toBe(201);
+      expect(r2.status).toBe(201);
+      const req1 = r1.body.data.request;
+      const req2 = r2.body.data.request;
+      createdRequestIds.push(req1.id, req2.id);
+
+      expect(req1.requestNumber).toMatch(/^CF-\d{4}-\d{6}$/);
+      expect(req2.requestNumber).toMatch(/^CF-\d{4}-\d{6}$/);
+      expect(req1.requestNumber).not.toBe(req2.requestNumber);
+
+      // Idempotency-Key prevents duplicate creation on retry
+      const idemKey = `idem-${runId}-1`;
+      const firstIdem = await request(app)
+        .post("/api/v1/requests")
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .set("Idempotency-Key", idemKey)
+        .send({
+          title: `Idempotent request (${runId})`,
+          description: "Testing idempotent request submission against double clicks.",
+          categoryId: categoryElectricalId,
+          campusId: campusAId,
+          blockId: blockA1Id
+        });
+      expect(firstIdem.status).toBe(201);
+      createdRequestIds.push(firstIdem.body.data.request.id);
+
+      const retryIdem = await request(app)
+        .post("/api/v1/requests")
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .set("Idempotency-Key", idemKey)
+        .send({
+          title: `Idempotent request (${runId})`,
+          description: "Testing idempotent request submission against double clicks.",
+          categoryId: categoryElectricalId,
+          campusId: campusAId,
+          blockId: blockA1Id
+        });
+      expect(retryIdem.status).toBe(201);
+      expect(retryIdem.body.data.request.id).toBe(firstIdem.body.data.request.id);
+      expect(retryIdem.body.data.request.requestNumber).toBe(
+        firstIdem.body.data.request.requestNumber
+      );
+    });
+
+    it("validates image magic bytes, enforces max 5 / 5MB limits, private access, and cleans up on storage failure", async () => {
+      installMockTokenVerifier();
+
+      const createRes = await request(app)
+        .post("/api/v1/requests")
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({
+          title: `Attachment test request (${runId})`,
+          description: "Testing image attachment validation, private access, and cleanup.",
+          categoryId: categoryElectricalId,
+          campusId: campusAId,
+          blockId: blockA1Id
+        });
+      expect(createRes.status).toBe(201);
+      const reqId = createRes.body.data.request.id;
+      createdRequestIds.push(reqId);
+
+      // 1. Reject spoofed content (text pretending to be PNG)
+      const spoofRes = await request(app)
+        .post(`/api/v1/requests/${reqId}/attachments`)
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({
+          files: [
+            {
+              fileName: "fake.png",
+              mimeType: "image/png",
+              contentBase64: Buffer.from("not actually a png").toString("base64")
+            }
+          ]
+        });
+      expect(spoofRes.status).toBe(400);
+      expect(spoofRes.body.error.code).toBe("INVALID_ATTACHMENT_CONTENT");
+
+      // 2. Reject > 5 MB file
+      const hugeBuf = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.alloc(5 * 1024 * 1024 + 16)
+      ]);
+      const largeRes = await request(app)
+        .post(`/api/v1/requests/${reqId}/attachments`)
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({
+          files: [
+            {
+              fileName: "huge.png",
+              mimeType: "image/png",
+              contentBase64: hugeBuf.toString("base64")
+            }
+          ]
+        });
+      expect(largeRes.status).toBe(400);
+      expect(largeRes.body.error.code).toBe("ATTACHMENT_TOO_LARGE");
+
+      // 3. Upload valid PNG and verify private access (owner 200, unrelated student 403)
+      const uploadRes = await request(app)
+        .post(`/api/v1/requests/${reqId}/attachments`)
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({
+          files: [
+            {
+              fileName: "photo.png",
+              mimeType: "image/png",
+              contentBase64: validPngBase64
+            }
+          ]
+        });
+      expect(uploadRes.status).toBe(201);
+      const attId = uploadRes.body.data.attachments[0].id;
+
+      const ownerGet = await request(app)
+        .get(`/api/v1/requests/${reqId}/attachments/${attId}`)
+        .set("Authorization", `Bearer ${studentA.token}`);
+      expect(ownerGet.status).toBe(200);
+      expect(ownerGet.headers["content-type"]).toContain("image/png");
+
+      const otherGet = await request(app)
+        .get(`/api/v1/requests/${reqId}/attachments/${attId}`)
+        .set("Authorization", `Bearer ${studentB.token}`);
+      expect(otherGet.status).toBe(403);
+
+      // 4. Reject exceeding 5 attachments total across the collection
+      const exceedRes = await request(app)
+        .post(`/api/v1/requests/${reqId}/attachments`)
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({
+          files: Array.from({ length: 5 }, (_, idx) => ({
+            fileName: `extra-${idx}.png`,
+            mimeType: "image/png",
+            contentBase64: validPngBase64
+          }))
+        });
+      expect(exceedRes.status).toBe(400);
+      expect(exceedRes.body.error.code).toBe("ATTACHMENT_LIMIT_EXCEEDED");
+
+      // 5. Storage failure cleans up any written files and leaves no broken DB records
+      const savedKeys: string[] = [];
+      const deletedKeys: string[] = [];
+      setAttachmentStorage({
+        async save(key: string) {
+          if (savedKeys.length === 1) {
+            throw new Error("Simulated storage outage");
+          }
+          savedKeys.push(key);
+        },
+        async read() {
+          return Buffer.alloc(0);
+        },
+        async delete(key: string) {
+          deletedKeys.push(key);
+        }
+      });
+
+      const failRes = await request(app)
+        .post(`/api/v1/requests/${reqId}/attachments`)
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({
+          files: [
+            { fileName: "a.png", mimeType: "image/png", contentBase64: validPngBase64 },
+            { fileName: "b.png", mimeType: "image/png", contentBase64: validPngBase64 }
+          ]
+        });
+      expect(failRes.status).toBe(500);
+      expect(failRes.body.error.code).toBe("ATTACHMENT_UPLOAD_FAILED");
+      expect(deletedKeys).toEqual(savedKeys);
+
+      const countAfterFailure = await prisma.requestAttachment.count({
+        where: { requestId: reqId }
+      });
+      expect(countAfterFailure).toBe(1);
+
+      resetAttachmentStorage();
+      const delRes = await request(app)
+        .delete(`/api/v1/requests/${reqId}/attachments/${attId}`)
+        .set("Authorization", `Bearer ${studentA.token}`);
+      expect(delRes.status).toBe(200);
     });
   });
 });

@@ -74,8 +74,11 @@ export interface AdminAssignmentHistoryDto extends TechnicianAssignmentHistoryDt
 /**
  * Base maintenance request fields shared across all roles (excluding reporter identity).
  */
+import { AttachmentDto, toAttachmentDto } from "./maintenance-request.attachments.js";
+
 export interface BaseMaintenanceRequestDto {
   id: string;
+  requestNumber: string;
   title: string;
   description: string;
   categoryId: string;
@@ -98,6 +101,7 @@ export interface BaseMaintenanceRequestDto {
   updatedAt: string;
   resolvedAt: string | null;
   closedAt: string | null;
+  attachments: AttachmentDto[];
 }
 
 /**
@@ -223,6 +227,7 @@ function toBaseRequestDto(
 ): BaseMaintenanceRequestDto {
   return {
     id: row.id,
+    requestNumber: row.requestNumber,
     title: row.title,
     description: row.description,
     categoryId: row.categoryId,
@@ -254,7 +259,8 @@ function toBaseRequestDto(
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
-    closedAt: row.closedAt ? row.closedAt.toISOString() : null
+    closedAt: row.closedAt ? row.closedAt.toISOString() : null,
+    attachments: row.attachments.map((att) => toAttachmentDto(row.id, att))
   };
 }
 

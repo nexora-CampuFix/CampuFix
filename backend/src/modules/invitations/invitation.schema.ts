@@ -1,9 +1,14 @@
+import { UserRole } from "@prisma/client";
 import { z } from "zod";
 
-// Role is intentionally not accepted: invitations always create TECHNICIAN accounts.
+// Only ADMIN can create invitations, and only for privileged roles (TECHNICIAN or ADMIN).
 export const createInvitationSchema = z
   .object({
-    email: z.string().trim().email("A valid email address is required")
+    email: z.string().trim().email("A valid email address is required"),
+    role: z
+      .enum([UserRole.TECHNICIAN, UserRole.ADMIN])
+      .optional()
+      .default(UserRole.TECHNICIAN)
   })
   .strict();
 

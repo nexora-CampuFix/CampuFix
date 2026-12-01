@@ -1,7 +1,12 @@
 import { Request, Response, NextFunction } from "express";
 import { AppError } from "../../middleware/errorHandler.js";
 import { registerSchema, loginSchema, forgotPasswordSchema } from "./auth.schema.js";
-import { registerPublicUser, loginUser, requestPasswordRecovery } from "./auth.service.js";
+import {
+  registerPublicUser,
+  loginUser,
+  logoutUser,
+  requestPasswordRecovery
+} from "./auth.service.js";
 import { toUserProfileDto } from "./auth.dto.js";
 
 export async function handleRegister(
@@ -16,10 +21,11 @@ export async function handleRegister(
       typeof req.body === "object" &&
       "role" in req.body &&
       req.body.role !== undefined &&
-      req.body.role !== "STUDENT_STAFF"
+      req.body.role !== "STUDENT" &&
+      req.body.role !== "STAFF"
     ) {
       throw new AppError(
-        "Public registration cannot specify a privileged role. Only STUDENT_STAFF accounts can be registered publicly.",
+        "Public registration cannot specify a privileged role. Only STUDENT or STAFF accounts can be registered publicly.",
         403,
         "FORBIDDEN_ROLE_SELECTION"
       );
@@ -73,6 +79,27 @@ export async function handleGetMe(
   }
 }
 
+
+export async function handleLogout(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.accessToken) {
+      throw new AppError("Authentication required", 401, "UNAUTHORIZED");
+    }
+
+    await logoutUser(req.accessToken);
+    res.status(200).json({
+      data: {
+        message: "Logged out successfully"
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+}
 
 export async function handleForgotPassword(
   req: Request,

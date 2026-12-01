@@ -144,12 +144,12 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
     adminActor = await createActor("p08admin", UserRole.ADMIN, "P08 Admin");
     studentA = await createActor(
       "p08studenta",
-      UserRole.STUDENT_STAFF,
+      UserRole.STUDENT,
       "P08SecretReporterAlice"
     );
     studentB = await createActor(
       "p08studentb",
-      UserRole.STUDENT_STAFF,
+      UserRole.STUDENT,
       "P08SecretReporterBob"
     );
     tech1 = await createActor("p08tech1", UserRole.TECHNICIAN, "P08 Tech One");
@@ -886,7 +886,7 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
         .set("Authorization", `Bearer ${adminActor.token}`)
         .send();
 
-      // Cannot assign a STUDENT_STAFF user as technician
+      // Cannot assign a STUDENT user as technician
       const assignStudentRes = await request(app)
         .post(`/api/v1/requests/${requestId}/assign`)
         .set("Authorization", `Bearer ${adminActor.token}`)
@@ -981,7 +981,7 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
       }
     });
 
-    it("rejects STUDENT_STAFF and TECHNICIAN from all admin-only workflow actions (review, approve, reject, priority, assign, reassign, close) with 403 FORBIDDEN", async () => {
+    it("rejects STUDENT and TECHNICIAN from all admin-only workflow actions (review, approve, reject, priority, assign, reassign, close) with 403 FORBIDDEN", async () => {
       installMockTokenVerifier();
 
       const requestId = await submitFreshRequestAsStudentA(
@@ -1038,7 +1038,7 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
       }
     });
 
-    it("rejects ADMIN, STUDENT_STAFF, and unassigned TECHNICIAN from technician-only actions (start, resolve) with 403 FORBIDDEN", async () => {
+    it("rejects ADMIN, STUDENT, and unassigned TECHNICIAN from technician-only actions (start, resolve) with 403 FORBIDDEN", async () => {
       installMockTokenVerifier();
 
       const requestId = await submitFreshRequestAsStudentA(

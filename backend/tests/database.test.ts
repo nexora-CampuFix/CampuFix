@@ -18,7 +18,7 @@ describe("CampuFix - P02 Database & Prisma Foundation", () => {
   describe("Prisma Model & Enum Definitions", () => {
     it("should export all expected enums with exact required values", () => {
       // UserRole
-      expect(UserRole.STUDENT_STAFF).toBe("STUDENT_STAFF");
+      expect(UserRole.STUDENT).toBe("STUDENT");
       expect(UserRole.ADMIN).toBe("ADMIN");
       expect(UserRole.TECHNICIAN).toBe("TECHNICIAN");
 

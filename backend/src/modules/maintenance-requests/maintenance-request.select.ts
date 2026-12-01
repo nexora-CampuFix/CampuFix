@@ -55,11 +55,26 @@ const ASSIGNED_TECHNICIAN_SELECT = {
  * Explicitly omits `requesterId`, `requester`, and status history `actorUserId`/`actor`
  * so reporter identity is never fetched into technician query results.
  */
+const ATTACHMENTS_SELECT = {
+  attachments: {
+    select: {
+      id: true,
+      originalName: true,
+      mimeType: true,
+      sizeBytes: true,
+      createdAt: true
+    },
+    orderBy: { createdAt: "asc" as const }
+  }
+} as const;
+
 export const TECHNICIAN_REQUEST_SELECT = {
   id: true,
+  requestNumber: true,
   title: true,
   description: true,
   ...LOCATION_AND_CATEGORY_SELECT,
+  ...ATTACHMENTS_SELECT,
   additionalLocationDetails: true,
   ...ASSIGNED_TECHNICIAN_SELECT,
   status: true,
@@ -109,9 +124,11 @@ export const TECHNICIAN_REQUEST_SELECT = {
  */
 export const STUDENT_REQUEST_SELECT = {
   id: true,
+  requestNumber: true,
   title: true,
   description: true,
   ...LOCATION_AND_CATEGORY_SELECT,
+  ...ATTACHMENTS_SELECT,
   additionalLocationDetails: true,
   requesterId: true,
   ...ASSIGNED_TECHNICIAN_SELECT,
@@ -140,9 +157,11 @@ export const STUDENT_REQUEST_SELECT = {
  */
 export const ADMIN_REQUEST_SELECT = {
   id: true,
+  requestNumber: true,
   title: true,
   description: true,
   ...LOCATION_AND_CATEGORY_SELECT,
+  ...ATTACHMENTS_SELECT,
   additionalLocationDetails: true,
   requesterId: true,
   requester: {

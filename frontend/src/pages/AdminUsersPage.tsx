@@ -383,7 +383,8 @@ export const AdminUsersPage: React.FC = () => {
                 className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 bg-white"
               >
                 <option value="">All Roles</option>
-                <option value="STUDENT_STAFF">STUDENT_STAFF</option>
+                <option value="STUDENT">STUDENT</option>
+                <option value="STAFF">STAFF</option>
                 <option value="TECHNICIAN">TECHNICIAN</option>
                 <option value="ADMIN">ADMIN</option>
               </select>

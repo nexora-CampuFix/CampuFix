@@ -103,9 +103,16 @@ CampuFix application profiles determine roles.
 
 Do not trust user-editable metadata for privileged roles.
 
-Public registration creates STUDENT_STAFF only.
+Public registration creates STUDENT / STAFF only.
 
 The backend is the authority for permissions.
+
+### Token Handling & Fail-Closed Middleware
+
+- **Bearer Extraction (`backend/src/middleware/auth.middleware.ts`):** `authenticate` extracts the `Authorization: Bearer <token>` header and fails closed with `401 UNAUTHORIZED` if missing or malformed.
+- **Trusted Verification (`backend/src/modules/auth/auth.service.ts`):** `verifyAccessToken` delegates verification to `supabase.auth.getUser(token)`, rejecting expired, forged, or revoked tokens with `401 UNAUTHORIZED`. `setTokenVerifier` / `resetTokenVerifier` are provided strictly for isolated automated tests.
+- **Email Eligibility & Account Status:** When `EMAIL_VERIFICATION_REQUIRED=true`, unverified accounts (`email_confirmed_at` / `confirmed_at` absent) are rejected with `403 EMAIL_NOT_VERIFIED`. Suspended profiles (`AccountStatus.SUSPENDED`) are rejected with `403 ACCOUNT_SUSPENDED`.
+- **Server-Side Role Lookup (`backend/src/middleware/authorize.ts`):** `getAuthenticatedProfile` and `requireRole` / `requireAdmin` / `requireTechnician` / `requireStudentStaff` read the role exclusively from the database `UserProfile` attached to `req.userProfile`, ignoring any role claims in `user_metadata` or `app_metadata`, and fail closed with `401` / `403`.
 
 ## 7. Database Access
 
@@ -131,7 +138,11 @@ direct connections or poolers.
 - Never return raw Prisma entities.
 - Avoid leaking private fields in errors or logs.
 - Use pagination for potentially large lists.
-- Apply sensible request rate limits.
+- Apply sensible request rate limits:
+  - `authRateLimiter` (`30 req/min` per IP) on `/api/v1/auth/*` routes.
+  - `apiRateLimiter` (`200 req/min` per IP) on `/api/v1/*`.
+  - `requestsRateLimiter` (`60 req/min` per authenticated `user:<id>` key, mounted after `authenticate`) on `/api/v1/requests/*`.
+  - `X-Forwarded-For` is ignored unless Express `trust proxy` is explicitly enabled, preventing header-spoofing bypasses.
 
 ## 9. Reporter Privacy
 
@@ -153,9 +164,9 @@ Implemented in P06 (`backend/src/modules/reference-data/` and `frontend/src/feat
 - `validateLocationHierarchy` (`POST /api/v1/locations/validate`) enforces strict `Campus → Block → Floor → Room` parent-child ownership while keeping lower levels optional (`blockId`, `floorId`, `roomId`) and supporting common areas (corridors, toilets, outdoor areas, shared spaces) via `additionalLocationDetails`.
 
 Implemented in P07 (`backend/src/modules/maintenance-requests/` and `frontend/src/pages/RequestsPage.tsx`):
-- `createMaintenanceRequest` (`POST /api/v1/requests`): restricted to active `STUDENT_STAFF`, derives `requesterId` strictly from the authenticated user profile (stripping any untrusted browser identity/workflow fields), validates active category (`INVALID_CATEGORY`) and location hierarchy (`validateLocationHierarchy`), atomically creates the `MaintenanceRequest` (`status: SUBMITTED`) and initial `RequestStatusHistory` (`previousStatus: null, newStatus: SUBMITTED`), and logs `REQUEST_CREATED`.
-- `listAccessibleRequests` (`GET /api/v1/requests`) and `getAccessibleRequestById` (`GET /api/v1/requests/:requestId`): enforce role-based query scoping (`STUDENT_STAFF` own requests, `ADMIN` all requests with reporter identity, `TECHNICIAN` assigned requests only with technician-safe DTOs), filtering (`status`, `priority`, `campusId`, `blockId`, `floorId`, `roomId`, `categoryId`, `search`), and deterministic pagination (`orderBy: [{ createdAt: "desc" }, { id: "desc" }]`).
-- `cancelMaintenanceRequest` (`POST /api/v1/requests/:requestId/cancel`): restricted to the `STUDENT_STAFF` request owner and eligible pre-work statuses (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`), atomically transitions to `CANCELLED`, records `RequestStatusHistory`, and logs `REQUEST_CANCELLED`.
+- `createMaintenanceRequest` (`POST /api/v1/requests`): restricted to active `STUDENT / STAFF`, derives `requesterId` strictly from the authenticated user profile (stripping any untrusted browser identity/workflow fields), validates active category (`INVALID_CATEGORY`) and location hierarchy (`validateLocationHierarchy`), atomically creates the `MaintenanceRequest` (`status: SUBMITTED`) and initial `RequestStatusHistory` (`previousStatus: null, newStatus: SUBMITTED`), and logs `REQUEST_CREATED`.
+- `listAccessibleRequests` (`GET /api/v1/requests`) and `getAccessibleRequestById` (`GET /api/v1/requests/:requestId`): enforce role-based query scoping (`STUDENT / STAFF` own requests, `ADMIN` all requests with reporter identity, `TECHNICIAN` assigned requests only with technician-safe DTOs), filtering (`status`, `priority`, `campusId`, `blockId`, `floorId`, `roomId`, `categoryId`, `search`), and deterministic pagination (`orderBy: [{ createdAt: "desc" }, { id: "desc" }]`).
+- `cancelMaintenanceRequest` (`POST /api/v1/requests/:requestId/cancel`): restricted to the `STUDENT / STAFF` request owner and eligible pre-work statuses (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`), atomically transitions to `CANCELLED`, records `RequestStatusHistory`, and logs `REQUEST_CANCELLED`.
 
 Implemented in P08 (`backend/src/modules/maintenance-requests/`):
 - Administrative workflow transitions (`assertAdminWorkflowAccess` enforcing `ADMIN` only):
@@ -173,14 +184,14 @@ Implemented in P08 (`backend/src/modules/maintenance-requests/`):
 Implemented in P09 (`frontend/src/`):
 - Centralized API client (`frontend/src/lib/api.ts`) connecting all authentication, profile, user directory, technician invitation, reference data, maintenance request, and request workflow endpoints.
 - Role-specific UI components and screens:
-  - `RequestsPage.tsx`: unified role-aware maintenance requests screen supporting `STUDENT_STAFF` request submission and eligible pre-work cancellation, filtering, pagination, and detail inspection with status and assignment history.
+  - `RequestsPage.tsx`: unified role-aware maintenance requests screen supporting `STUDENT / STAFF` request submission and eligible pre-work cancellation, filtering, pagination, and detail inspection with status and assignment history.
   - `AdminRequestWorkflowPanel.tsx`: administrative workflow controls for `review`, `approve`, `reject`, `priority` (`LOW`, `MEDIUM`, `HIGH`, `URGENT`), active technician `assign` and `reassign`, and resolved work verification/closure (`close`).
   - `TechnicianWorkflowPanel.tsx`: assigned-technician workflow controls for `start` and `resolve` (with required `resolutionNotes` validation) that strictly omit all reporter identity fields.
   - `AdminUsersPage.tsx` and `AcceptInvitationPage.tsx`: administrator technician invitation creation, user account status management, and single-use invitation token validation/acceptance.
   - `ProfilePage.tsx`: session verification (`GET /api/v1/auth/me`) and display name updates (`PATCH /api/v1/users/me`).
 
 Implemented in P10 (`backend/tests/e2e-verification.test.ts` and `backend/internal/DEVELOPMENT_GUIDE.md`):
-- End-to-end verification test suite executing the full 16-step maintenance request lifecycle using separate real Supabase Auth accounts (`STUDENT_STAFF`, `ADMIN`, `TECHNICIAN A`, `TECHNICIAN B`, and a second `STUDENT_STAFF` account for cross-user access verification), alongside rejection, cancellation before work starts, technician reassignment, invalid transitions, account suspension, invalid tokens, unauthorized role access, and technician response privacy inspection.
+- End-to-end verification test suite executing the full 16-step maintenance request lifecycle using separate real Supabase Auth accounts (`STUDENT / STAFF`, `ADMIN`, `TECHNICIAN A`, `TECHNICIAN B`, and a second `STUDENT / STAFF` account for cross-user access verification), alongside rejection, cancellation before work starts, technician reassignment, invalid transitions, account suspension, invalid tokens, unauthorized role access, and technician response privacy inspection.
 
 ## 10. Testing Architecture
 

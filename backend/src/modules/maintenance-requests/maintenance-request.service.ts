@@ -10,6 +10,7 @@ import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import { recordAuditLog } from "../audit/audit.service.js";
 import { validateLocationHierarchy } from "../reference-data/reference-data.service.js";
+import { isRequesterRole } from "../../middleware/authorize.js";
 import {
   assertAdminWorkflowAccess,
   assertCanCreateRequest,
@@ -193,6 +194,22 @@ export async function createMaintenanceRequest(
 ): Promise<StudentMaintenanceRequestDto> {
   assertCanCreateRequest(actor);
 
+  const normalizedIdempotencyKey = input.idempotencyKey?.trim() || null;
+  if (normalizedIdempotencyKey) {
+    const existing = await prisma.maintenanceRequest.findUnique({
+      where: {
+        requesterId_idempotencyKey: {
+          requesterId: actor.id,
+          idempotencyKey: normalizedIdempotencyKey
+        }
+      },
+      select: STUDENT_REQUEST_SELECT
+    });
+    if (existing) {
+      return toStudentMaintenanceRequestDto(existing);
+    }
+  }
+
   const category = await prisma.maintenanceCategory.findUnique({
     where: { id: input.categoryId },
     select: { id: true, isActive: true }
@@ -208,43 +225,74 @@ export async function createMaintenanceRequest(
 
   const validatedLocation = await validateLocationHierarchy({
     campusId: input.campusId,
-    blockId: input.blockId ?? null,
+    blockId: input.blockId,
     floorId: input.floorId ?? null,
     roomId: input.roomId ?? null,
     additionalLocationDetails: input.additionalLocationDetails ?? null
   });
 
-  const createdId = await prisma.$transaction(async (tx) => {
-    const reqRow = await tx.maintenanceRequest.create({
-      data: {
-        title: input.title,
-        description: input.description,
-        categoryId: category.id,
-        campusId: validatedLocation.campus.id,
-        blockId: validatedLocation.block?.id ?? null,
-        floorId: validatedLocation.floor?.id ?? null,
-        roomId: validatedLocation.room?.id ?? null,
-        additionalLocationDetails: validatedLocation.additionalLocationDetails,
-        requesterId: actor.id,
-        assignedTechnicianId: null,
-        status: RequestStatus.SUBMITTED,
-        priority: null
-      },
-      select: { id: true }
-    });
+  let createdId: string;
+  try {
+    createdId = await prisma.$transaction(async (tx) => {
+      const seqRows = await tx.$queryRaw<Array<{ seq: bigint }>>`
+        SELECT nextval('maintenance_request_number_seq') AS seq
+      `;
+      const seqValue = seqRows[0]?.seq ?? BigInt(Date.now());
+      const requestNumber = `CF-${new Date().getUTCFullYear()}-${String(seqValue).padStart(6, "0")}`;
 
-    await tx.requestStatusHistory.create({
-      data: {
-        requestId: reqRow.id,
-        actorUserId: actor.id,
-        previousStatus: null,
-        newStatus: RequestStatus.SUBMITTED,
-        note: "Initial request submission"
+      const reqRow = await tx.maintenanceRequest.create({
+        data: {
+          requestNumber,
+          idempotencyKey: normalizedIdempotencyKey,
+          title: input.title,
+          description: input.description,
+          categoryId: category.id,
+          campusId: validatedLocation.campus.id,
+          blockId: validatedLocation.block?.id ?? null,
+          floorId: validatedLocation.floor?.id ?? null,
+          roomId: validatedLocation.room?.id ?? null,
+          additionalLocationDetails: validatedLocation.additionalLocationDetails,
+          requesterId: actor.id,
+          assignedTechnicianId: null,
+          status: RequestStatus.SUBMITTED,
+          priority: RequestPriority.MEDIUM
+        },
+        select: { id: true }
+      });
+
+      await tx.requestStatusHistory.create({
+        data: {
+          requestId: reqRow.id,
+          actorUserId: actor.id,
+          previousStatus: null,
+          newStatus: RequestStatus.SUBMITTED,
+          note: "Initial request submission"
+        }
+      });
+
+      return reqRow.id;
+    }, TX_OPTIONS);
+  } catch (err) {
+    if (
+      normalizedIdempotencyKey &&
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      const existing = await prisma.maintenanceRequest.findUnique({
+        where: {
+          requesterId_idempotencyKey: {
+            requesterId: actor.id,
+            idempotencyKey: normalizedIdempotencyKey
+          }
+        },
+        select: STUDENT_REQUEST_SELECT
+      });
+      if (existing) {
+        return toStudentMaintenanceRequestDto(existing);
       }
-    });
-
-    return reqRow.id;
-  }, TX_OPTIONS);
+    }
+    throw err;
+  }
 
   const created = await prisma.maintenanceRequest.findUniqueOrThrow({
     where: { id: createdId },
@@ -381,7 +429,7 @@ export async function listAccessibleRequests(
     };
   }
 
-  if (actor.role === UserRole.STUDENT_STAFF) {
+  if (isRequesterRole(actor.role)) {
     const [rows, total] = await Promise.all([
       prisma.maintenanceRequest.findMany({
         where,
@@ -445,7 +493,7 @@ export async function getAccessibleRequestById(
     return toTechnicianMaintenanceRequestDto(row);
   }
 
-  if (actor.role === UserRole.STUDENT_STAFF) {
+  if (isRequesterRole(actor.role)) {
     const row = await prisma.maintenanceRequest.findUnique({
       where: { id: requestId },
       select: STUDENT_REQUEST_SELECT

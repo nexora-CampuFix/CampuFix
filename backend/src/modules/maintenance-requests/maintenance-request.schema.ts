@@ -43,12 +43,12 @@ export const createMaintenanceRequestSchema = z.object({
   title: z
     .string()
     .trim()
-    .min(1, "Title is required")
-    .max(200, "Title must not exceed 200 characters"),
+    .min(5, "Title must be at least 5 characters")
+    .max(120, "Title must not exceed 120 characters"),
   description: z
     .string()
     .trim()
-    .min(1, "Description is required")
+    .min(20, "Description must be at least 20 characters")
     .max(2000, "Description must not exceed 2000 characters"),
   categoryId: z
     .string()
@@ -56,7 +56,9 @@ export const createMaintenanceRequestSchema = z.object({
   campusId: z
     .string()
     .uuid("campusId must be a valid UUID"),
-  blockId: optionalNullableUuid,
+  blockId: z
+    .string()
+    .uuid("blockId must be a valid UUID"),
   floorId: optionalNullableUuid,
   roomId: optionalNullableUuid,
   additionalLocationDetails: z
@@ -69,7 +71,13 @@ export const createMaintenanceRequestSchema = z.object({
         .nullable()
     )
     .optional()
-    .transform((val) => (val && val.length > 0 ? val : null))
+    .transform((val) => (val && val.length > 0 ? val : null)),
+  idempotencyKey: z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .optional()
 });
 
 export type CreateMaintenanceRequestInput = z.infer<

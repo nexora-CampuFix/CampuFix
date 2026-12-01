@@ -6,6 +6,7 @@ import { usersRouter } from "../users/user.routes.js";
 import {
   handleRegister,
   handleLogin,
+  handleLogout,
   handleGetMe,
   handleForgotPassword
 } from "./auth.controller.js";
@@ -14,6 +15,7 @@ export const authRouter = Router();
 
 authRouter.post("/register", authRateLimiter, handleRegister);
 authRouter.post("/login", authRateLimiter, handleLogin);
+authRouter.post("/logout", authRateLimiter, authenticate, handleLogout);
 authRouter.post("/forgot-password", authRateLimiter, handleForgotPassword);
 authRouter.use("/invitations", authRateLimiter, publicInvitationsRouter);
 authRouter.get("/me", authenticate, handleGetMe);

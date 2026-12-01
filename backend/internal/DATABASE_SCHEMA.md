@@ -25,7 +25,8 @@ Fields:
 - updated_at
 
 Roles:
-- STUDENT_STAFF
+- STUDENT
+- STAFF
 - ADMIN
 - TECHNICIAN
 
@@ -95,18 +96,20 @@ Administrators manage categories.
 
 Fields:
 - id
+- request_number (unique human-readable identifier, e.g. CF-2026-000001)
+- idempotency_key (nullable, unique per requester_id)
 - title
 - description
 - category_id
 - campus_id
-- block_id (nullable)
+- block_id (nullable in DB; required on new submissions)
 - floor_id (nullable)
 - room_id (nullable)
 - additional_location_details (nullable)
 - requester_id
 - assigned_technician_id (nullable)
 - status
-- priority (nullable until set)
+- priority (defaults to MEDIUM)
 - resolution_notes (nullable)
 - created_at
 - updated_at
@@ -114,6 +117,18 @@ Fields:
 - closed_at (nullable)
 
 Requester relationship must be retained for accountability.
+
+## 7b. RequestAttachment
+
+Fields:
+- id
+- request_id
+- uploader_id
+- original_name
+- mime_type
+- size_bytes
+- storage_key (unique)
+- created_at
 
 ## 8. RequestStatusHistory
 

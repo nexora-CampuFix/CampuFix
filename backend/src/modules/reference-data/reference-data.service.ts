@@ -42,19 +42,24 @@ export const INITIAL_CAMPUSES = [
 
 export const INITIAL_CATEGORIES = [
   {
-    name: "Electrical",
+    name: "Electrical & Lighting",
     description:
       "Lighting, electrical outlets, wiring, power supply, and electrical fixtures."
   },
   {
-    name: "Plumbing",
+    name: "Plumbing & Water",
     description:
       "Water leaks, faucets, sinks, toilets, drainage, and water supply issues."
   },
   {
-    name: "HVAC",
+    name: "Heating & Cooling",
     description:
       "Heating, ventilation, air conditioning units, and climate control."
+  },
+  {
+    name: "Classroom IT & AV",
+    description:
+      "Projectors, classroom computers, audio-visual equipment, and network drops."
   },
   {
     name: "Furniture & Fixtures",
@@ -62,9 +67,19 @@ export const INITIAL_CATEGORIES = [
       "Desks, chairs, whiteboards, door locks, hinges, and room furnishings."
   },
   {
-    name: "General Maintenance",
+    name: "Building & Facilities",
     description:
-      "Painting, flooring, windows, pest control, and structural upkeep."
+      "Doors, windows, ceilings, walls, flooring, elevators, and structural upkeep."
+  },
+  {
+    name: "Cleaning & Sanitation",
+    description:
+      "Janitorial needs, spills, waste disposal, and sanitation issues."
+  },
+  {
+    name: "Other",
+    description:
+      "Other campus maintenance issues not covered by the standard categories."
   }
 ] as const;
 
