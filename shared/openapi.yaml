@@ -6,8 +6,10 @@ info:
   description: Planned REST API contract for the CampuFix MVP.
 
 servers:
-  - url: http://localhost:3001/api/v1
-    description: Local development server
+  - url: http://localhost:5000/api/v1
+    description: Local development server (v1)
+  - url: http://localhost:5000/api
+    description: Local development server root
 
 security:
   - BearerAuth: []
@@ -97,6 +99,93 @@ components:
           additionalProperties: true
 
 paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      security: []
+      responses:
+        "200":
+          description: Service health information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: CampuFix Backend is running!
+                  timestamp:
+                    type: string
+                    format: date-time
+                  service:
+                    type: string
+                    example: campufix-api
+
+  /auth/register:
+    post:
+      summary: Public registration for Student/Staff account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                displayName:
+                  type: string
+      responses:
+        "201":
+          description: Registered STUDENT_STAFF profile and session
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden role selection
+        "409":
+          description: Email already exists
+
+  /auth/login:
+    post:
+      summary: Sign in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Authenticated profile and session tokens
+        "401":
+          description: Invalid credentials
+        "403":
+          description: Account suspended
+
   /auth/me:
     get:
       summary: Get authenticated CampuFix profile
@@ -105,6 +194,8 @@ paths:
           description: Authenticated profile
         "401":
           description: Unauthorized
+        "403":
+          description: Account suspended
 
   /users/me:
     get:
@@ -114,35 +205,427 @@ paths:
           description: Current profile
         "401":
           description: Unauthorized
+        "403":
+          description: Account suspended
+    patch:
+      summary: Update current user's displayName (role/status changes forbidden)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName]
+              properties:
+                displayName: { type: string, minLength: 2, maxLength: 100 }
+      responses:
+        "200": { description: Updated profile }
+        "400": { description: Validation error }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden or account suspended }
 
+  /users:
+    get:
+      summary: List user profiles (ADMIN only)
+      responses:
+        "200": { description: Paginated user list }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+
+  /users/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Get user profile by ID (own account or ADMIN)
+      responses:
+        "200": { description: User profile }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+        "404": { description: User not found }
+
+  /users/{userId}/status:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Suspend or activate a user account (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accountStatus]
+              properties:
+                accountStatus:
+                  type: string
+                  enum: [ACTIVE, SUSPENDED]
+      responses:
+        "200": { description: Updated user profile }
+        "400": { description: Validation error, self-suspension, or last admin }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+        "404": { description: User not found }
+
+  /admin/audit-logs:
+    get:
+      summary: List security and administrative audit logs (ADMIN only)
+      responses:
+        "200": { description: Paginated audit logs }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+
+  /auth/forgot-password:
+    post:
+      summary: Request a password recovery email (always returns the same 200)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "200": { description: Generic acknowledgement (no account enumeration) }
+        "400": { description: Validation error }
+  /auth/invitations/validate:
+    get:
+      summary: Validate a technician invitation token
+      security: []
+      parameters:
+        - { name: token, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "Invitation is usable ({ email, role })" }
+        "400": { description: INVALID_INVITATION }
+        "410": { description: INVITATION_EXPIRED }
+  /auth/invitations/accept:
+    post:
+      summary: Accept an invitation and set a password (creates a TECHNICIAN account)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 8, maxLength: 128 }
+                displayName: { type: string, minLength: 2, maxLength: 100 }
+      responses:
+        "201": { description: Account created }
+        "400": { description: INVALID_INVITATION or validation error }
+        "409": { description: EMAIL_ALREADY_EXISTS }
+        "410": { description: INVITATION_EXPIRED }
+  /admin/invitations:
+    post:
+      summary: Admin invites a technician by email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "201": { description: Invitation created (emailDelivery SENT/FAILED/NOT_CONFIGURED) }
+        "400": { description: Validation error }
+        "401": { description: Unauthenticated }
+        "403": { description: Caller is not an ADMIN }
+        "409": { description: EMAIL_ALREADY_EXISTS }
   /campuses:
     get:
-      summary: List active campuses
+      summary: List campuses (active only for non-admins; optional includeInactive=true for ADMIN)
+      parameters:
+        - { name: includeInactive, in: query, required: false, schema: { type: boolean } }
       responses:
-        "200":
-          description: Campus list
+        "200": { description: Campus list }
+        "401": { description: Unauthorized }
+    post:
+      summary: Create a campus (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, code]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                code: { type: string, minLength: 2, maxLength: 20 }
+                isActive: { type: boolean }
+      responses:
+        "201": { description: Campus created }
+        "400": { description: Validation error }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+        "409": { description: Campus already exists }
+
+  /campuses/{campusId}:
+    parameters:
+      - { name: campusId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Get campus by ID
+      responses:
+        "200": { description: Campus details }
+        "404": { description: Campus not found }
+    patch:
+      summary: Update a campus (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                code: { type: string, minLength: 2, maxLength: 20 }
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Updated campus }
+        "403": { description: Forbidden }
+        "404": { description: Campus not found }
+        "409": { description: Campus already exists }
+
+  /campuses/{campusId}/blocks:
+    parameters:
+      - { name: campusId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: List blocks in a campus
+      responses:
+        "200": { description: Block list }
+        "404": { description: Campus not found }
+    post:
+      summary: Create a block in a campus (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "201": { description: Block created }
+        "403": { description: Forbidden }
+        "409": { description: Block already exists }
+
+  /blocks/{blockId}:
+    parameters:
+      - { name: blockId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Update a block (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Updated block }
+        "400": { description: Invalid location hierarchy or validation error }
+        "403": { description: Forbidden }
+        "404": { description: Block not found }
+
+  /blocks/{blockId}/floors:
+    parameters:
+      - { name: blockId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: List floors in a block
+      responses:
+        "200": { description: Floor list }
+        "404": { description: Block not found }
+    post:
+      summary: Create a floor in a block (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "201": { description: Floor created }
+        "403": { description: Forbidden }
+        "409": { description: Floor already exists }
+
+  /floors/{floorId}:
+    parameters:
+      - { name: floorId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Update a floor (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Updated floor }
+        "400": { description: Invalid location hierarchy or validation error }
+        "403": { description: Forbidden }
+        "404": { description: Floor not found }
+
+  /floors/{floorId}/rooms:
+    parameters:
+      - { name: floorId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: List rooms on a floor
+      responses:
+        "200": { description: Room list }
+        "404": { description: Floor not found }
+    post:
+      summary: Create a room on a floor (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "201": { description: Room created }
+        "403": { description: Forbidden }
+        "409": { description: Room already exists }
+
+  /rooms/{roomId}:
+    parameters:
+      - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Update a room (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Updated room }
+        "400": { description: Invalid location hierarchy or validation error }
+        "403": { description: Forbidden }
+        "404": { description: Room not found }
 
   /categories:
     get:
-      summary: List active maintenance categories
+      summary: List maintenance categories
+      parameters:
+        - { name: includeInactive, in: query, required: false, schema: { type: boolean } }
       responses:
         "200":
           description: Category list
+        "401":
+          description: Unauthorized
+    post:
+      summary: Create a maintenance category (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                description: { type: string, maxLength: 500, nullable: true }
+                isActive: { type: boolean }
+      responses:
+        "201": { description: Category created }
+        "403": { description: Forbidden }
+        "409": { description: Category already exists }
+
+  /categories/{categoryId}:
+    parameters:
+      - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Get maintenance category by ID
+      responses:
+        "200": { description: Category details }
+        "404": { description: Category not found }
+    patch:
+      summary: Update a maintenance category (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                description: { type: string, maxLength: 500, nullable: true }
+                isActive: { type: boolean }
+      responses:
+        "200": { description: Updated category }
+        "403": { description: Forbidden }
+        "404": { description: Category not found }
+
+  /locations/validate:
+    post:
+      summary: Validate a location hierarchy selection (Campus -> Block -> Floor -> Room + common area details)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [campusId]
+              properties:
+                campusId: { type: string, format: uuid }
+                blockId: { type: string, format: uuid, nullable: true }
+                floorId: { type: string, format: uuid, nullable: true }
+                roomId: { type: string, format: uuid, nullable: true }
+                additionalLocationDetails: { type: string, maxLength: 500, nullable: true }
+      responses:
+        "200": { description: Valid location hierarchy }
+        "400": { description: INVALID_LOCATION_HIERARCHY }
+        "401": { description: Unauthorized }
 
   /requests:
     get:
-      summary: List requests accessible to the authenticated user
+      summary: List requests accessible to the authenticated user (own for STUDENT_STAFF, all for ADMIN, assigned for TECHNICIAN)
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: "#/components/schemas/RequestStatus" } }
+        - { name: priority, in: query, required: false, schema: { $ref: "#/components/schemas/Priority" } }
+        - { name: campusId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: blockId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: floorId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: roomId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: categoryId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: search, in: query, required: false, schema: { type: string, maxLength: 200 } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
       responses:
         "200":
-          description: Request list
+          description: Paginated role-specific request list
         "401":
           description: Unauthorized
         "403":
           description: Forbidden
 
     post:
-      summary: Submit a maintenance request
-      description: Requester identity is derived from the authenticated user.
+      summary: Submit a maintenance request (STUDENT_STAFF only)
+      description: Requester identity is strictly derived from the authenticated user. Creates initial SUBMITTED status history record.
       requestBody:
         required: true
         content:
@@ -153,9 +636,11 @@ paths:
         "201":
           description: Request created
         "400":
-          description: Validation error
+          description: Validation error, INVALID_CATEGORY, or INVALID_LOCATION_HIERARCHY
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden (only STUDENT_STAFF may submit requests)
 
   /requests/{requestId}:
     parameters:
@@ -164,6 +649,7 @@ paths:
         required: true
         schema:
           type: string
+          format: uuid
     get:
       summary: Get an accessible maintenance request
       responses:
@@ -176,60 +662,140 @@ paths:
 
   /requests/{requestId}/cancel:
     post:
-      summary: Cancel an eligible request owned by the authenticated user
+      summary: Cancel an eligible request owned by the authenticated STUDENT_STAFF user (before work starts)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Request cancelled
         "400":
-          description: Invalid workflow transition
+          description: INVALID_STATUS_TRANSITION (not in an eligible pre-work state)
         "403":
           description: Forbidden
+        "404":
+          description: Request not found
 
-  /requests/{requestId}/approve:
+  /requests/{requestId}/review:
     post:
-      summary: Approve a request
+      summary: Move a SUBMITTED request to UNDER_REVIEW (ADMIN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+      responses:
+        "200":
+          description: Request moved to Under Review
+        "400":
+          description: INVALID_STATUS_TRANSITION
+        "403":
+          description: Forbidden
+        "404":
+          description: Request not found
+
+  /requests/{requestId}/approve:
+    post:
+      summary: Approve an UNDER_REVIEW request (ADMIN only)
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+                priority:
+                  $ref: "#/components/schemas/Priority"
       responses:
         "200":
           description: Request approved
+        "400":
+          description: INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/reject:
     post:
-      summary: Reject a request
+      summary: Reject a SUBMITTED or UNDER_REVIEW request (ADMIN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+                reason:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Request rejected
+        "400":
+          description: INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/priority:
     patch:
-      summary: Set request priority
+      summary: Set or update request priority (ADMIN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -244,18 +810,21 @@ paths:
       responses:
         "200":
           description: Priority updated
+        "400":
+          description: VALIDATION_ERROR or INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/assign:
     post:
-      summary: Assign a technician
+      summary: Assign an active technician to an APPROVED request (ADMIN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -267,36 +836,92 @@ paths:
               properties:
                 technicianId:
                   type: string
+                  format: uuid
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Technician assigned
+        "400":
+          description: INVALID_TECHNICIAN or INVALID_STATUS_TRANSITION
+        "403":
+          description: Forbidden
+
+  /requests/{requestId}/reassign:
+    post:
+      summary: Reassign an ASSIGNED or IN_PROGRESS request to another active technician (ADMIN only)
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - technicianId
+              properties:
+                technicianId:
+                  type: string
+                  format: uuid
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+      responses:
+        "200":
+          description: Technician reassigned
+        "400":
+          description: INVALID_TECHNICIAN or INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/start:
     post:
-      summary: Start assigned maintenance work
+      summary: Start assigned maintenance work (assigned TECHNICIAN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Work started
+        "400":
+          description: INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/resolve:
     post:
-      summary: Mark assigned work as resolved
+      summary: Record resolution notes and mark assigned work as resolved (assigned TECHNICIAN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -308,23 +933,81 @@ paths:
               properties:
                 resolutionNotes:
                   type: string
+                  minLength: 1
+                  maxLength: 2000
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Work marked resolved
+        "400":
+          description: VALIDATION_ERROR or INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
 
   /requests/{requestId}/close:
     post:
-      summary: Verify and close resolved work
+      summary: Verify and close resolved work (ADMIN only)
       parameters:
         - name: requestId
           in: path
           required: true
           schema:
             type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+                  nullable: true
       responses:
         "200":
           description: Request closed
+        "400":
+          description: INVALID_STATUS_TRANSITION
         "403":
           description: Forbidden
+
+  /requests/{requestId}/status-history:
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Get status history for an accessible request (role-scoped and privacy-safe)
+      responses:
+        "200":
+          description: Status history list
+        "403":
+          description: Forbidden
+        "404":
+          description: Request not found
+
+  /requests/{requestId}/assignment-history:
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      summary: Get assignment history for an accessible request (role-scoped and privacy-safe)
+      responses:
+        "200":
+          description: Assignment history list
+        "403":
+          description: Forbidden
+        "404":
+          description: Request not found

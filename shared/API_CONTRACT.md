@@ -20,111 +20,423 @@ All endpoint permissions must be enforced by the backend.
 
 ## Standard Success Response
 
+```json
 {
   "data": {},
   "meta": {}
 }
+```
 
 The meta property may be omitted when unnecessary.
 
 ## Standard Error Response
 
+```json
 {
   "error": {
     "code": "ERROR_CODE",
     "message": "Human-readable error message"
   }
 }
+```
 
 Do not expose stack traces, database errors, tokens, or secrets.
 
-## Authentication
+## System & Health Endpoints (Implemented)
 
-Supabase Auth handles registration and login.
+### GET /api/health or GET /api/v1/health
 
-The frontend obtains a Supabase access token and sends it to Express.
+Public health check endpoint to verify backend status.
 
-Suggested backend endpoint:
+**Success Response (200 OK):**
+```json
+{
+  "status": "ok",
+  "success": true,
+  "message": "CampuFix Backend is running!",
+  "timestamp": "2026-11-02T19:40:00.000Z",
+  "service": "campufix-api",
+  "data": {
+    "status": "ok",
+    "uptime": 12.34
+  }
+}
+```
 
-GET /api/v1/auth/me
+### GET /api/v1/health/db
 
-Returns the authenticated CampuFix profile.
+Database connectivity check endpoint.
 
-## Users
+**Success Response (200 OK):**
+```json
+{
+  "status": "ok",
+  "success": true,
+  "message": "Database connection successful",
+  "data": {
+    "database": "connected"
+  }
+}
+```
 
-GET /api/v1/users/me
+**Degraded Response (503 Service Unavailable):**
+```json
+{
+  "status": "degraded",
+  "success": false,
+  "message": "DATABASE_URL is not configured",
+  "data": {
+    "database": "disconnected"
+  }
+}
+```
 
-Returns current user's profile.
+## Authentication (Implemented in P03)
 
-Admin-only user management endpoints are implemented when required.
+Supabase Auth handles registration and login, coordinated with CampuFix user profile creation.
 
-Technician invitations are admin-only.
+### POST /api/v1/auth/register
 
-## Campuses and Reference Data
+Public registration for students and staff. Accepts optional `"role": "STUDENT" | "STAFF"` (defaults to `STUDENT`). Attempting to pass a privileged role (`ADMIN` or `TECHNICIAN`) returns `403 FORBIDDEN_ROLE_SELECTION`.
 
-GET /api/v1/campuses
+**Request Body:**
+```json
+{
+  "email": "student@example.com",
+  "password": "Password123!",
+  "displayName": "Alex Morgan"
+}
+```
 
-GET /api/v1/campuses/:campusId/blocks
+**Success Response (201 Created):**
+```json
+{
+  "data": {
+    "profile": {
+      "id": "uuid",
+      "authUserId": "supabase-auth-uuid",
+      "email": "student@example.com",
+      "displayName": "Alex Morgan",
+      "role": "STUDENT",
+      "accountStatus": "ACTIVE",
+      "createdAt": "2026-11-03T14:00:00.000Z",
+      "updatedAt": "2026-11-03T14:00:00.000Z"
+    },
+    "session": {
+      "accessToken": "<supabase_jwt>",
+      "refreshToken": "<supabase_refresh_token>",
+      "expiresIn": 3600,
+      "expiresAt": 1793530000
+    },
+    "emailConfirmationRequired": false
+  }
+}
+```
 
-GET /api/v1/blocks/:blockId/floors
+### POST /api/v1/auth/login
 
-GET /api/v1/floors/:floorId/rooms
+Authenticates a user with email and password via Supabase Auth and returns the session tokens alongside the trusted CampuFix profile.
 
-GET /api/v1/categories
+**Request Body:**
+```json
+{
+  "email": "student@example.com",
+  "password": "Password123!"
+}
+```
 
-Reference data management endpoints are admin-only.
+**Success Response (200 OK):**
+```json
+{
+  "data": {
+    "profile": {
+      "id": "uuid",
+      "authUserId": "supabase-auth-uuid",
+      "email": "student@example.com",
+      "displayName": "Alex Morgan",
+      "role": "STUDENT",
+      "accountStatus": "ACTIVE",
+      "createdAt": "2026-11-03T14:00:00.000Z",
+      "updatedAt": "2026-11-03T14:00:00.000Z"
+    },
+    "session": {
+      "accessToken": "<supabase_jwt>",
+      "refreshToken": "<supabase_refresh_token>",
+      "expiresIn": 3600,
+      "expiresAt": 1793530000
+    }
+  }
+}
+```
 
-## Maintenance Requests
+### POST /api/v1/auth/logout
 
-POST /api/v1/requests
+Authenticated (`Authorization: Bearer <supabase_access_token>`). Revokes the active Supabase session without relinking or mutating profile identity. Returns `200 { data: { message: "Logged out successfully" } }` or `401 UNAUTHORIZED`.
 
-GET /api/v1/requests
+### GET /api/v1/auth/me
 
-GET /api/v1/requests/:requestId
+Verifies the `Authorization: Bearer <supabase_access_token>` header using Supabase Auth and returns the authenticated CampuFix profile.
 
-POST /api/v1/requests/:requestId/cancel
+**Success Response (200 OK):**
+```json
+{
+  "data": {
+    "user": {
+      "id": "uuid",
+      "authUserId": "supabase-auth-uuid",
+      "email": "student@example.com",
+      "displayName": "Alex Morgan",
+      "role": "STUDENT",
+      "accountStatus": "ACTIVE",
+      "createdAt": "2026-11-03T14:00:00.000Z",
+      "updatedAt": "2026-11-03T14:00:00.000Z"
+    }
+  }
+}
+```
 
-List results depend on role:
-- STUDENT_STAFF: own requests.
-- ADMIN: all requests.
-- TECHNICIAN: assigned requests only.
+## Users (Implemented in P03 & P05)
 
-## Administrative Workflow
+### GET /api/v1/users/me
 
-POST /api/v1/requests/:requestId/review
+Returns the current authenticated user's CampuFix profile (same response shape as `GET /api/v1/auth/me`).
 
-POST /api/v1/requests/:requestId/approve
+### PATCH /api/v1/users/me
 
-POST /api/v1/requests/:requestId/reject
+Allows an authenticated active user to update their own `displayName`. Attempting to pass `role` or `accountStatus` is rejected with `403 FORBIDDEN`.
 
-PATCH /api/v1/requests/:requestId/priority
+### GET /api/v1/users (also `/api/v1/admin/users`)
 
-POST /api/v1/requests/:requestId/assign
+ADMIN only (`401` unauthenticated, `403` non-admin). Supports query parameters `role`, `accountStatus`, `search`, `page`, `limit`. Returns `{ data: { users: UserProfileDto[] }, meta }`.
 
-POST /api/v1/requests/:requestId/reassign
+### GET /api/v1/users/:userId
 
-POST /api/v1/requests/:requestId/close
+Accessible by the account owner (`userId === currentUser.id`) or `ADMIN` (`403 FORBIDDEN` for cross-user access by non-admins). Returns `{ data: { user: UserProfileDto } }`.
 
-All administrative actions require ADMIN.
+### PATCH /api/v1/users/:userId/status
 
-## Technician Workflow
+ADMIN only (`403 FORBIDDEN` for non-admins). Body: `{ "accountStatus": "ACTIVE" | "SUSPENDED" }`.
+- Administrators cannot suspend their own account (`400 CANNOT_SUSPEND_SELF`).
+- Cannot suspend the last active administrator (`400 LAST_ADMIN_REQUIRED`).
+- Preserves all historical records (`MaintenanceRequest`, `RequestStatusHistory`, `AssignmentHistory`, `AuditLog`).
+- Records an `AuditLog` (`USER_SUSPENDED` / `USER_ACTIVATED`).
 
-POST /api/v1/requests/:requestId/start
+## Audit Logs (Implemented in P05)
 
-POST /api/v1/requests/:requestId/resolve
+### GET /api/v1/admin/audit-logs
 
-Only the currently assigned technician may perform these actions.
+ADMIN only (`401` unauthenticated, `403` non-admin). Supports optional filters `action`, `targetType`, `targetId`, `actorUserId`, `page`, `limit`. Returns `{ data: { auditLogs: AuditLogDto[] }, meta }`. Audit metadata automatically strips any secret/token/password keys before persistence.
 
-## History
+## Campuses and Reference Data (Implemented in P06)
 
-GET /api/v1/requests/:requestId/status-history
+### GET /api/v1/campuses
+Authenticated. Returns active campuses (`Engineering Faculty Campus` (`ENG`) and `Main Campus` (`MAIN`) initially). Optional query parameter `includeInactive=true` is honored for `ADMIN` only.
+Returns `200 { data: { campuses: CampusDto[] } }`.
 
-GET /api/v1/requests/:requestId/assignment-history
+### GET /api/v1/campuses/:campusId
+Authenticated. Returns `200 { data: { campus: CampusDto } }` (`404 CAMPUS_NOT_FOUND` if missing or inactive for non-admin).
 
-Responses must be filtered according to role and privacy rules.
+### POST /api/v1/campuses (also `/api/v1/admin/campuses`)
+ADMIN only (`403 FORBIDDEN` for non-admin). Body: `{ "name": string, "code": string, "isActive"?: boolean }`.
+Returns `201 { data: { campus: CampusDto } }`, or `409 CAMPUS_ALREADY_EXISTS`. Records `CAMPUS_CREATED` audit log.
+
+### PATCH /api/v1/campuses/:campusId (also `/api/v1/admin/campuses/:campusId`)
+ADMIN only. Body: `{ "name"?: string, "code"?: string, "isActive"?: boolean }`.
+Returns `200 { data: { campus: CampusDto } }`. Records `CAMPUS_UPDATED` audit log.
+
+### GET /api/v1/campuses/:campusId/blocks
+Authenticated. Returns active blocks belonging to `:campusId` (or all blocks when `includeInactive=true` for `ADMIN`).
+Returns `200 { data: { blocks: BlockDto[] } }`.
+
+### POST /api/v1/campuses/:campusId/blocks (also `POST /api/v1/blocks` and `/api/v1/admin/blocks`)
+ADMIN only. Body: `{ "name": string, "isActive"?: boolean }`.
+Returns `201 { data: { block: BlockDto } }`, or `409 BLOCK_ALREADY_EXISTS`. Records `BLOCK_CREATED` audit log.
+
+### PATCH /api/v1/blocks/:blockId (also `PATCH /api/v1/campuses/:campusId/blocks/:blockId`)
+ADMIN only. Body: `{ "name"?: string, "isActive"?: boolean }`. Validates parent campus consistency (`400 INVALID_LOCATION_HIERARCHY` if mismatched).
+Returns `200 { data: { block: BlockDto } }`. Records `BLOCK_UPDATED` audit log.
+
+### GET /api/v1/blocks/:blockId/floors
+Authenticated. Returns active floors belonging to `:blockId` (or all floors when `includeInactive=true` for `ADMIN`).
+Returns `200 { data: { floors: FloorDto[] } }`.
+
+### POST /api/v1/blocks/:blockId/floors (also `POST /api/v1/floors` and `/api/v1/admin/floors`)
+ADMIN only. Body: `{ "name": string, "isActive"?: boolean }`. Validates parent block/campus consistency.
+Returns `201 { data: { floor: FloorDto } }`, or `409 FLOOR_ALREADY_EXISTS`. Records `FLOOR_CREATED` audit log.
+
+### PATCH /api/v1/floors/:floorId (also `PATCH /api/v1/blocks/:blockId/floors/:floorId`)
+ADMIN only. Body: `{ "name"?: string, "isActive"?: boolean }`. Validates parent block consistency (`400 INVALID_LOCATION_HIERARCHY` if mismatched).
+Returns `200 { data: { floor: FloorDto } }`. Records `FLOOR_UPDATED` audit log.
+
+### GET /api/v1/floors/:floorId/rooms
+Authenticated. Returns active rooms belonging to `:floorId` (or all rooms when `includeInactive=true` for `ADMIN`).
+Returns `200 { data: { rooms: RoomDto[] } }`.
+
+### POST /api/v1/floors/:floorId/rooms (also `POST /api/v1/rooms` and `/api/v1/admin/rooms`)
+ADMIN only. Body: `{ "name": string, "isActive"?: boolean }`. Validates parent floor/block/campus consistency.
+Returns `201 { data: { room: RoomDto } }`, or `409 ROOM_ALREADY_EXISTS`. Records `ROOM_CREATED` audit log.
+
+### PATCH /api/v1/rooms/:roomId (also `PATCH /api/v1/floors/:floorId/rooms/:roomId`)
+ADMIN only. Body: `{ "name"?: string, "isActive"?: boolean }`. Validates parent floor consistency (`400 INVALID_LOCATION_HIERARCHY` if mismatched).
+Returns `200 { data: { room: RoomDto } }`. Records `ROOM_UPDATED` audit log.
+
+### GET /api/v1/categories
+Authenticated. Returns active maintenance categories (or all categories when `includeInactive=true` for `ADMIN`).
+Returns `200 { data: { categories: MaintenanceCategoryDto[] } }`.
+
+### GET /api/v1/categories/:categoryId
+Authenticated. Returns `200 { data: { category: MaintenanceCategoryDto } }`.
+
+### POST /api/v1/categories (also `/api/v1/admin/categories`)
+ADMIN only. Body: `{ "name": string, "description"?: string | null, "isActive"?: boolean }`.
+Returns `201 { data: { category: MaintenanceCategoryDto } }`, or `409 CATEGORY_ALREADY_EXISTS`. Records `CATEGORY_CREATED` audit log.
+
+### PATCH /api/v1/categories/:categoryId (also `/api/v1/admin/categories/:categoryId`)
+ADMIN only. Body: `{ "name"?: string, "description"?: string | null, "isActive"?: boolean }`.
+Returns `200 { data: { category: MaintenanceCategoryDto } }`. Records `CATEGORY_UPDATED` audit log.
+
+### POST /api/v1/locations/validate
+Authenticated. Validates a location hierarchy selection (`Campus → Block (optional) → Floor (optional) → Room (optional)` + `additionalLocationDetails` for corridors, toilets, outdoor areas, and shared spaces).
+Rejects skipped parent levels, inactive records, or mismatched parent-child relationships with `400 INVALID_LOCATION_HIERARCHY`.
+Returns `200 { data: { valid: true, location: ValidatedLocationHierarchyDto } }`.
+
+## Maintenance Requests (Implemented in P05 & P07)
+
+### POST /api/v1/requests
+Authenticated `STUDENT` or `STAFF` only (`401` unauthenticated, `403` for `ADMIN` and `TECHNICIAN`). Supports optional `Idempotency-Key` header (or `idempotencyKey` body field) to prevent duplicate submissions on retries.
+Body:
+```json
+{
+  "title": "Broken classroom light",
+  "description": "The ceiling light above the front whiteboard is flickering.",
+  "categoryId": "uuid",
+  "campusId": "uuid",
+  "blockId": "uuid",
+  "floorId": null,
+  "roomId": null,
+  "additionalLocationDetails": "Near the main corridor"
+}
+```
+- `title` (5–120 chars after trim), `description` (20–2,000 chars after trim), `categoryId`, `campusId`, and `blockId` are required; `floorId`, `roomId`, and `additionalLocationDetails` are optional. Invalid inputs return `400 VALIDATION_ERROR` with `error.fields`.
+- `requesterId` is strictly derived from the authenticated user (`req.userProfile.id`). Any `requesterId`, `requester`, `status`, `priority`, or `assignedTechnicianId` supplied in the request body is stripped/ignored.
+- Validates active `categoryId` (`400 INVALID_CATEGORY`) and active location hierarchy (`Campus → Block → Floor (optional) → Room (optional)` via `validateLocationHierarchy`, `400 INVALID_LOCATION_HIERARCHY`).
+- Atomically creates the `MaintenanceRequest` with a unique human-readable `requestNumber` (`CF-YYYY-NNNNNN`), `status: "SUBMITTED"`, `priority: "MEDIUM"`, and initial `RequestStatusHistory` (`previousStatus: null`, `newStatus: "SUBMITTED"`), and records a `REQUEST_CREATED` audit log.
+- Returns `201 { data: { request: StudentMaintenanceRequestDto } }`.
+
+### POST /api/v1/requests/:requestId/attachments
+Authenticated request owner (`STUDENT` or `STAFF`) only. Uploads 1–5 verified images (`JPG`, `JPEG`, `PNG`, `WEBP`, ≤ 5 MB each, max 5 attachments per request) via `{ files: [{ fileName, mimeType, contentBase64 }] }`. Validates magic bytes (`400 INVALID_ATTACHMENT_CONTENT`), size (`400 ATTACHMENT_TOO_LARGE`), and total count (`400 ATTACHMENT_LIMIT_EXCEEDED`), with atomic cleanup on storage failure. Returns `201 { data: { attachments: AttachmentDto[] } }`.
+
+### GET /api/v1/requests/:requestId/attachments/:attachmentId
+Authenticated. Enforces request read access (`STUDENT`/`STAFF` owner, assigned `TECHNICIAN`, or `ADMIN`). Streams the private attachment with `X-Content-Type-Options: nosniff`.
+
+### DELETE /api/v1/requests/:requestId/attachments/:attachmentId
+Authenticated owner or `ADMIN`. Deletes the attachment record and stored file.
+
+### GET /api/v1/requests
+Authenticated. Supports query parameters:
+- `status` (`SUBMITTED` | `UNDER_REVIEW` | `APPROVED` | `ASSIGNED` | `IN_PROGRESS` | `RESOLVED` | `CLOSED` | `REJECTED` | `CANCELLED`)
+- `priority` (`LOW` | `MEDIUM` | `HIGH` | `URGENT`)
+- `campusId`, `blockId`, `floorId`, `roomId`, `categoryId` (UUIDs)
+- `requesterId`, `assignedTechnicianId` (UUIDs, honored for `ADMIN` only)
+- `search` (keyword search)
+- `page` (default `1`), `limit` (default `25`, max `100`)
+
+List results and DTOs depend on role:
+- `STUDENT / STAFF`: own requests only (`StudentMaintenanceRequestDto[]`).
+- `ADMIN`: all requests (`AdminMaintenanceRequestDto[]`, including `requester` identity).
+- `TECHNICIAN`: assigned requests only (`TechnicianMaintenanceRequestDto[]`, omitting all reporter identity fields).
+
+Returns `200 { data: { requests: RoleSpecificMaintenanceRequestDto[] }, meta: { page, limit, total, totalPages } }`.
+
+### GET /api/v1/requests/:requestId
+Authenticated. Enforces ownership (`STUDENT / STAFF`), assignment (`TECHNICIAN`), or full access (`ADMIN`). Returns `200 { data: { request: RoleSpecificMaintenanceRequestDto } }`, `403 FORBIDDEN`, or `404 REQUEST_NOT_FOUND`.
+
+### POST /api/v1/requests/:requestId/cancel
+Authenticated `STUDENT / STAFF` request owner only (`403 FORBIDDEN` for non-owners, `TECHNICIAN`, or `ADMIN`). Optional body: `{ "note"?: string | null }`.
+- Eligible only before technician work begins (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`).
+- Rejects cancellation when status is `IN_PROGRESS`, `RESOLVED`, `CLOSED`, `REJECTED`, or `CANCELLED` with `400 INVALID_STATUS_TRANSITION`.
+- Atomically updates request status to `CANCELLED`, appends a `RequestStatusHistory` record (`previousStatus -> CANCELLED`), and records a `REQUEST_CANCELLED` audit log.
+- Returns `200 { data: { request: StudentMaintenanceRequestDto } }`.
+
+## Administrative Workflow (Implemented in P08)
+
+All administrative workflow actions require `ADMIN` (`401 UNAUTHORIZED` if unauthenticated, `403 FORBIDDEN` for `STUDENT / STAFF` and `TECHNICIAN`). Any untrusted `status` field in the request body is stripped/ignored.
+
+### POST /api/v1/requests/:requestId/review
+Transitions a request from `SUBMITTED` to `UNDER_REVIEW` (`400 INVALID_STATUS_TRANSITION` from any other status).
+Optional body: `{ "note"?: string | null }`.
+Appends a `RequestStatusHistory` entry (`SUBMITTED -> UNDER_REVIEW`) and records a `REQUEST_REVIEWED` audit log.
+Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
+
+### POST /api/v1/requests/:requestId/approve
+Transitions a request from `UNDER_REVIEW` to `APPROVED` (`400 INVALID_STATUS_TRANSITION` from any other status).
+Optional body: `{ "note"?: string | null, "priority"?: "LOW" | "MEDIUM" | "HIGH" | "URGENT" }`.
+Appends a `RequestStatusHistory` entry (`UNDER_REVIEW -> APPROVED`) and records a `REQUEST_APPROVED` audit log.
+Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
+
+### POST /api/v1/requests/:requestId/reject
+Transitions a request from `SUBMITTED` or `UNDER_REVIEW` to `REJECTED` (`400 INVALID_STATUS_TRANSITION` from any other status).
+Optional body: `{ "note"?: string | null, "reason"?: string | null }`.
+Appends a `RequestStatusHistory` entry (`previousStatus -> REJECTED`) and records a `REQUEST_REJECTED` audit log.
+Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
+
+### PATCH /api/v1/requests/:requestId/priority
+Sets or updates request priority (`LOW` | `MEDIUM` | `HIGH` | `URGENT`) on an active request (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`, `IN_PROGRESS`; rejects `RESOLVED`, `CLOSED`, `REJECTED`, `CANCELLED` with `400 INVALID_STATUS_TRANSITION`).
+Body: `{ "priority": "LOW" | "MEDIUM" | "HIGH" | "URGENT" }`.
+Records a `REQUEST_PRIORITY_UPDATED` audit log.
+Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
+
+### POST /api/v1/requests/:requestId/assign
+Assigns an active technician to an `APPROVED` request and transitions status from `APPROVED` to `ASSIGNED` (`400 INVALID_STATUS_TRANSITION` from any other status).
+Body: `{ "technicianId": "uuid", "note"?: string | null }`.
+- Validates that `technicianId` refers to an existing `ACTIVE` user with role `TECHNICIAN` (`400 INVALID_TECHNICIAN` otherwise).
+- Atomically sets `assignedTechnicianId`, transitions status to `ASSIGNED`, appends an `AssignmentHistory` entry (`previousTechnicianId: null -> newTechnicianId`), appends a `RequestStatusHistory` entry (`APPROVED -> ASSIGNED`), and records a `REQUEST_ASSIGNED` audit log.
+Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
+
+### POST /api/v1/requests/:requestId/reassign
+Reassigns a request currently in `ASSIGNED` or `IN_PROGRESS` status to a different active technician (`400 INVALID_STATUS_TRANSITION` from any other status).
+Body: `{ "technicianId": "uuid", "note"?: string | null }`.
+- Validates that `technicianId` refers to an existing `ACTIVE` user with role `TECHNICIAN` and is not already the currently assigned technician (`400 INVALID_TECHNICIAN`).
+- Ensures at most one active technician assignment exists per request (`assignedTechnicianId` is replaced; the previous technician immediately loses access).
+- Transitions status to `ASSIGNED`, appends an `AssignmentHistory` entry (`previousTechnicianId -> newTechnicianId`), appends a `RequestStatusHistory` entry (`previousStatus -> ASSIGNED`), and records a `REQUEST_REASSIGNED` audit log.
+Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
+
+### POST /api/v1/requests/:requestId/close
+Verifies resolved work and transitions a `RESOLVED` request to `CLOSED` (`400 INVALID_STATUS_TRANSITION` from any other status). Only `ADMIN` may close requests (`403 FORBIDDEN` for `TECHNICIAN` and `STUDENT / STAFF`).
+Optional body: `{ "note"?: string | null }`.
+Atomically sets `status: "CLOSED"` and `closedAt`, appends a `RequestStatusHistory` entry (`RESOLVED -> CLOSED`), and records a `REQUEST_CLOSED` audit log.
+Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
+
+## Technician Workflow (Implemented in P08)
+
+Only the currently assigned `TECHNICIAN` (`request.assignedTechnicianId === currentUser.id`) may perform these actions (`403 FORBIDDEN` for `ADMIN`, `STUDENT / STAFF`, or unassigned technicians). Responses use `TechnicianMaintenanceRequestDto` and omit all reporter identity fields.
+
+### POST /api/v1/requests/:requestId/start
+Transitions an `ASSIGNED` request to `IN_PROGRESS` (`400 INVALID_STATUS_TRANSITION` from any other status).
+Optional body: `{ "note"?: string | null }`.
+Appends a `RequestStatusHistory` entry (`ASSIGNED -> IN_PROGRESS`) and records a `REQUEST_WORK_STARTED` audit log.
+Returns `200 { data: { request: TechnicianMaintenanceRequestDto } }`.
+
+### POST /api/v1/requests/:requestId/resolve
+Records resolution notes and transitions an `IN_PROGRESS` request to `RESOLVED` (`400 INVALID_STATUS_TRANSITION` from any other status).
+Body: `{ "resolutionNotes": string, "note"?: string | null }` (`resolutionNotes` is required, 1–2000 chars).
+- Note: `RESOLVED` does NOT automatically mean `CLOSED` (`closedAt` remains `null` until an administrator verifies and closes the request).
+- Atomically sets `status: "RESOLVED"`, `resolutionNotes`, and `resolvedAt`, appends a `RequestStatusHistory` entry (`IN_PROGRESS -> RESOLVED`), and records a `REQUEST_RESOLVED` audit log.
+Returns `200 { data: { request: TechnicianMaintenanceRequestDto } }`.
+
+## History (Implemented in P05, P07 & P08)
+
+### GET /api/v1/requests/:requestId/status-history
+Returns `200 { data: { statusHistory: Array<PrivacySafeStatusHistoryDto | AdminStatusHistoryDto> } }`.
+
+### GET /api/v1/requests/:requestId/assignment-history
+Returns `200 { data: { assignmentHistory: Array<TechnicianAssignmentHistoryDto | AdminAssignmentHistoryDto> } }`.
+
+Responses are filtered according to role and reporter privacy rules (`TECHNICIAN` and `STUDENT / STAFF` status history omits `actorUserId` and `actor`).
 
 ## Request Creation Example
 
+```json
 {
   "title": "Broken classroom light",
   "description": "The ceiling light is not working.",
@@ -135,6 +447,7 @@ Responses must be filtered according to role and privacy rules.
   "roomId": null,
   "additionalLocationDetails": "Near the main corridor"
 }
+```
 
 The requester ID is derived from the authenticated user.
 
@@ -166,10 +479,21 @@ identity information in technician DTOs.
 
 ## Implementation Note
 
-This is the planned API contract.
+This is the API contract for CampuFix.
+Clearly distinguish planned endpoints from implemented endpoints:
+- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/invitations/validate`, `POST /api/v1/auth/invitations/accept`, `POST /api/v1/admin/invitations`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me`, `GET /api/v1/users`, `GET /api/v1/users/:userId`, `PATCH /api/v1/users/:userId/status`, `GET /api/v1/admin/audit-logs`, reference data endpoints (`GET/POST/PATCH /api/v1/campuses`, `GET/POST/PATCH /api/v1/campuses/:campusId/blocks`, `PATCH /api/v1/blocks/:blockId`, `GET/POST/PATCH /api/v1/blocks/:blockId/floors`, `PATCH /api/v1/floors/:floorId`, `GET/POST/PATCH /api/v1/floors/:floorId/rooms`, `PATCH /api/v1/rooms/:roomId`, `GET/POST/PATCH /api/v1/categories`, `POST /api/v1/locations/validate`), maintenance request endpoints (`POST /api/v1/requests`, `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `POST /api/v1/requests/:requestId/cancel`, `GET /api/v1/requests/:requestId/status-history`, `GET /api/v1/requests/:requestId/assignment-history`), request workflow endpoints (`POST /api/v1/requests/:requestId/review`, `POST /api/v1/requests/:requestId/approve`, `POST /api/v1/requests/:requestId/reject`, `PATCH /api/v1/requests/:requestId/priority`, `POST /api/v1/requests/:requestId/assign`, `POST /api/v1/requests/:requestId/reassign`, `POST /api/v1/requests/:requestId/start`, `POST /api/v1/requests/:requestId/resolve`, `POST /api/v1/requests/:requestId/close`), full frontend API integration across all role-specific screens (P09), and end-to-end verification across all roles (P10).
+- Planned: None (all MVP phases P01–P10 complete).
 
-During implementation, update it to match the actual implemented API.
+## Account Lifecycle (Implemented in P04)
 
-Clearly distinguish planned endpoints from implemented endpoints.
+### POST /api/v1/auth/forgot-password
+Public. Body: `{ "email" }`. Always returns `200 { data: { message } }` (same response whether or not the account exists). Recovery email is sent by Supabase Auth; the link redirects to `${APP_BASE_URL}/reset-password`. Invalid email: `400 VALIDATION_ERROR`.
 
-Do not change the product requirements to match an accidental implementation.
+### POST /api/v1/admin/invitations
+ADMIN only (`401` unauthenticated, `403` other roles). Body: `{ "email" }` (no role field; `400` if supplied). Always creates a TECHNICIAN invitation, expiring after `INVITATION_TTL_HOURS` (default 72). Returns `201 { data: { invitation: { id, email, role, status, expiresAt, createdAt }, emailDelivery: "SENT" | "FAILED" | "NOT_CONFIGURED", inviteUrl? } }`. `inviteUrl` is only returned outside production when the email could not be sent (manual sharing fallback). `409 EMAIL_ALREADY_EXISTS` if an account exists. Earlier pending invitations for the same email are revoked.
+
+### GET /api/v1/auth/invitations/validate?token=...
+Public. `200 { data: { email, role } }`, `400 INVALID_INVITATION` (unknown/used/revoked), `410 INVITATION_EXPIRED`.
+
+### POST /api/v1/auth/invitations/accept
+Public. Body: `{ token, password, displayName? }`. Invitee sets their own password. Creates a confirmed Supabase user and a TECHNICIAN profile, marks the invitation ACCEPTED (single use). `201 { data: { user } }`; errors as above plus `409 EMAIL_ALREADY_EXISTS`.
