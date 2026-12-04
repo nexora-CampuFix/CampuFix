@@ -95,6 +95,8 @@ npm run dev
 | Member | Responsibility |
 |---|---|
 | Mustafa | Product Owner |
+| Maya | scrum master |
+| Darin | costumer representitive |
 | Mesa | Frontend Developer |
 | Temim | Backend Developer |
 | Melek | Tester |
