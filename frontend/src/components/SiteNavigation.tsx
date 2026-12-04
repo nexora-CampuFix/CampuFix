@@ -1,3 +1,5 @@
+import { Link, useLocation } from "react-router-dom";
+
 interface SiteNavigationProps {
   theme: ThemePreference;
   onThemeChange: () => void;
@@ -22,6 +24,8 @@ function SiteNavigation({
   isLoggingOut,
   onLogout,
 }: SiteNavigationProps) {
+  const location = useLocation();
+
   return (
     <header className="site-header">
       <a className="site-brand" href="#home" aria-label="CampuFix home">
@@ -36,6 +40,13 @@ function SiteNavigation({
               </a>
             </li>
           ))}
+          {isAuthenticated && (
+            <li>
+              <Link to="/profile" aria-current={location.pathname === "/profile" ? "page" : undefined}>
+                Profile
+              </Link>
+            </li>
+          )}
         </ul>
       </nav>
       <div className="site-header-actions">

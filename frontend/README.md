@@ -9,8 +9,12 @@ Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and
 or anon key in frontend configuration; never put a service-role key in a
 frontend environment file.
 
-The app restores the Supabase session on startup, protects `/app`, and signs
-out through the same Supabase Auth client.
+The app restores the Supabase session on startup, protects `/app` and `/profile`,
+and signs out through the same Supabase Auth client. The profile screen loads
+the current account through `GET /api/v1/users/me` and updates its display name
+through `PATCH /api/v1/users/me` using the session access token. Email and role
+are read-only; the current backend profile contract does not include a phone
+number field.
 
 Currently, two official plugins are available:
 

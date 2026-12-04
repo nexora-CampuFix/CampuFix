@@ -15,6 +15,7 @@ import SignInForm, {
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import SiteNavigation, { type ThemePreference } from "./components/SiteNavigation";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
+import ProfilePage from "./features/profile/ProfilePage";
 
 interface HealthResponse {
   success: boolean;
@@ -159,6 +160,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <AuthenticatedHome />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
             </ProtectedRoute>
           }
         />
