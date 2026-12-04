@@ -2,6 +2,16 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
+## Supabase Authentication
+
+Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_ANON_KEY` from the Supabase project. Use only the publishable
+or anon key in frontend configuration; never put a service-role key in a
+frontend environment file.
+
+The app restores the Supabase session on startup, protects `/app`, and signs
+out through the same Supabase Auth client.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
