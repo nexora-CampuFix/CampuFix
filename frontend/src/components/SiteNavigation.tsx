@@ -1,6 +1,12 @@
 import { Link, useLocation } from "react-router-dom";
+import {
+  approvedRoles,
+  type UserRole,
+} from "../features/profile/types";
 
 interface SiteNavigationProps {
+  variant?: "public" | "application";
+  role?: UserRole;
   theme: ThemePreference;
   onThemeChange: () => void;
   isAuthenticated: boolean;
@@ -17,7 +23,19 @@ const navigationLinks = [
   { label: "Contact", href: "#contact" },
 ];
 
+const applicationNavigationLinks: {
+  label: string;
+  to: string;
+  roles: readonly UserRole[];
+}[] = [
+  { label: "Dashboard", to: "/app", roles: approvedRoles },
+  { label: "My Requests", to: "/requests", roles: ["STUDENT", "STAFF"] },
+  { label: "Profile", to: "/profile", roles: approvedRoles },
+];
+
 function SiteNavigation({
+  variant = "public",
+  role,
   theme,
   onThemeChange,
   isAuthenticated,
@@ -25,22 +43,39 @@ function SiteNavigation({
   onLogout,
 }: SiteNavigationProps) {
   const location = useLocation();
+  const isApplicationNavigation = variant === "application";
 
   return (
     <header className="site-header">
-      <a className="site-brand" href="#home" aria-label="CampuFix home">
-        Campu<span>Fix</span>
-      </a>
+      {isApplicationNavigation ? (
+        <Link className="site-brand" to="/app" aria-label="CampuFix dashboard">
+          Campu<span>Fix</span>
+        </Link>
+      ) : (
+        <a className="site-brand" href="#home" aria-label="CampuFix home">
+          Campu<span>Fix</span>
+        </a>
+      )}
       <nav className="site-nav" aria-label="Main navigation">
         <ul className="site-nav-list">
-          {navigationLinks.map(({ label, href }) => (
-            <li key={label}>
-              <a href={href} aria-current={label === "Home" ? "page" : undefined}>
-                {label}
-              </a>
-            </li>
-          ))}
-          {isAuthenticated && (
+          {isApplicationNavigation
+            ? applicationNavigationLinks
+                .filter(({ roles }) => role !== undefined && roles.includes(role))
+                .map(({ label, to }) => (
+                  <li key={to}>
+                    <Link to={to} aria-current={location.pathname === to ? "page" : undefined}>
+                      {label}
+                    </Link>
+                  </li>
+                ))
+            : navigationLinks.map(({ label, href }) => (
+                <li key={label}>
+                  <a href={href} aria-current={label === "Home" ? "page" : undefined}>
+                    {label}
+                  </a>
+                </li>
+              ))}
+          {!isApplicationNavigation && isAuthenticated && (
             <li>
               <Link to="/profile" aria-current={location.pathname === "/profile" ? "page" : undefined}>
                 Profile

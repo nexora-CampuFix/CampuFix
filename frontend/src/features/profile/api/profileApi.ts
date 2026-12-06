@@ -1,11 +1,11 @@
-export interface UserProfile {
-  email: string;
-  displayName: string;
-  role: string;
-}
+import { approvedRoles, type UserProfile, type UserRole } from "../types";
+import { getApiErrorMessage, isRecord } from "../../../lib/api";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+export { approvedRoles };
+export type { UserProfile, UserRole };
+
+function isUserRole(value: unknown): value is UserRole {
+  return approvedRoles.some((role) => role === value);
 }
 
 function getApiBaseUrl(): string {
@@ -41,13 +41,9 @@ async function requestProfile(
   }
 
   if (!response.ok) {
-    const message =
-      isRecord(payload) &&
-      isRecord(payload.error) &&
-      typeof payload.error.message === "string"
-        ? payload.error.message
-        : `The profile request failed (${response.status}).`;
-    throw new Error(message);
+    throw new Error(
+      getApiErrorMessage(payload, `The profile request failed (${response.status}).`),
+    );
   }
 
   if (
@@ -56,7 +52,7 @@ async function requestProfile(
     !isRecord(payload.data.user) ||
     typeof payload.data.user.email !== "string" ||
     typeof payload.data.user.displayName !== "string" ||
-    typeof payload.data.user.role !== "string"
+    !isUserRole(payload.data.user.role)
   ) {
     throw new Error("The profile service returned an invalid response.");
   }

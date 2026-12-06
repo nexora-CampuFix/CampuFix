@@ -1,18 +1,50 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-campu-navy: var(--campufix-navy);
+  --color-campu-gold: var(--campufix-gold);
+  --color-campu-blue: var(--campufix-baby-blue);
+  --color-campu-white: var(--campufix-white);
+}
+
 :root {
+  --campufix-navy: #14263d;
+  --campufix-gold: #c5a059;
+  --campufix-baby-blue: #89cff0;
+  --campufix-white: #ffffff;
+  --campufix-page-background: var(--campufix-white);
+  --campufix-surface: var(--campufix-white);
+  --campufix-text-primary: var(--campufix-navy);
+  --campufix-text-secondary: #4b5c70;
+  --campufix-input-background: var(--campufix-white);
+  --campufix-blue-dark: #203b5a;
+  --campufix-border: #aeb9c4;
+  --campufix-placeholder: #778596;
+  --campufix-danger: #a13737;
+  --campufix-success: #267343;
+  --campufix-success-dark: #8ed3a8;
+  --campufix-dark-page: #101d2c;
+  --campufix-dark-text: #f5f7fa;
+  --campufix-dark-text-secondary: #c5d0dc;
   font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
   font-size: 16px;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color: #14263d;
-  background: #ffffff;
+  color: var(--campufix-text-primary);
+  background: var(--campufix-page-background);
   font-weight: 400;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  background: #101d2c;
+  --campufix-page-background: var(--campufix-dark-page);
+  --campufix-surface: var(--campufix-navy);
+  --campufix-text-primary: var(--campufix-dark-text);
+  --campufix-text-secondary: var(--campufix-dark-text-secondary);
+  --campufix-input-background: var(--campufix-dark-page);
+  background: var(--campufix-page-background);
 }
 
 body {

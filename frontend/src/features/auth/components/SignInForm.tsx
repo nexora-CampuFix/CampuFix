@@ -1,29 +1,22 @@
 import { useState, type FormEvent } from "react";
-
-interface Credentials {
-  email: string;
-  password: string;
-}
-
-export interface RegistrationCredentials extends Credentials {
-  displayName: string;
-  role: "STUDENT" | "STAFF";
-}
-
-export interface RegistrationResult {
-  emailConfirmationRequired: boolean;
-}
+import type {
+  RegistrationCredentials,
+  RegistrationResult,
+  SignInCredentials,
+} from "../types";
 
 interface SignInFormProps {
-  onSignIn?: (credentials: Credentials) => Promise<void>;
+  onSignIn?: (credentials: SignInCredentials) => Promise<void>;
   onSignUp: (credentials: RegistrationCredentials) => Promise<RegistrationResult>;
+  initialMode?: AuthMode;
 }
 
 type AuthMode = "sign-in" | "sign-up";
 type FieldErrors = Partial<Record<"displayName" | "email" | "password", string>>;
+type RegistrationView = "form" | "check-email" | "account-created";
 
-function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
-  const [mode, setMode] = useState<AuthMode>("sign-in");
+function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormProps) {
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState<RegistrationCredentials["role"]>("STUDENT");
   const [email, setEmail] = useState("");
@@ -33,6 +26,8 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
   const [formError, setFormError] = useState("");
   const [formMessage, setFormMessage] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [registrationView, setRegistrationView] = useState<RegistrationView>("form");
+  const [registeredEmail, setRegisteredEmail] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -79,13 +74,12 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
           password,
           role,
         });
-        setFormMessage(
-          result.emailConfirmationRequired
-            ? "Account created. Check your email to confirm your address, then sign in."
-            : "Account created. You can now sign in.",
-        );
+        setRegisteredEmail(email.trim());
         setPassword("");
-        setMode("sign-in");
+        setRegistrationView(
+          result.emailConfirmationRequired ? "check-email" : "account-created",
+        );
+        setFormMessage("");
       } else {
         await onSignIn?.({ email: email.trim(), password });
       }
@@ -104,9 +98,49 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
 
   function changeMode(nextMode: AuthMode) {
     setMode(nextMode);
+    setRegistrationView("form");
     setFormError("");
     setFormMessage("");
     setFieldErrors({});
+  }
+
+  if (registrationView === "check-email") {
+    return (
+      <section className="sign-in-panel verification-state" aria-labelledby="check-email-title">
+        <p className="verification-state__eyebrow">Email confirmation required</p>
+        <h2 id="check-email-title">Check Your Email</h2>
+        <p>
+          A confirmation link is required for <strong>{registeredEmail}</strong>.
+          Use the link from Supabase email to confirm your address before signing in.
+        </p>
+        <button
+          className="sign-in-button"
+          type="button"
+          onClick={() => changeMode("sign-in")}
+        >
+          Return to sign in
+        </button>
+      </section>
+    );
+  }
+
+  if (registrationView === "account-created") {
+    return (
+      <section className="sign-in-panel verification-state" aria-labelledby="account-created-title">
+        <p className="verification-state__eyebrow">Registration complete</p>
+        <h2 id="account-created-title">Account Created</h2>
+        <p>
+          Your account for <strong>{registeredEmail}</strong> is ready. You can sign in now.
+        </p>
+        <button
+          className="sign-in-button"
+          type="button"
+          onClick={() => changeMode("sign-in")}
+        >
+          Continue to sign in
+        </button>
+      </section>
+    );
   }
 
   return (
