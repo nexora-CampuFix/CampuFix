@@ -1,4 +1,4 @@
-import { UserRole, AccountStatus, UserProfile } from "@prisma/client";
+import { Prisma, UserRole, AccountStatus, UserProfile } from "@prisma/client";
 import { User } from "@supabase/supabase-js";
 import { prisma } from "../../config/prisma.js";
 import { env } from "../../config/env.js";
@@ -22,7 +22,19 @@ export const defaultTokenVerifier: AuthTokenVerifier = {
   }
 };
 
+export const defaultAdminTokenVerifier: AuthTokenVerifier = {
+  async verifyToken(token: string): Promise<User> {
+    const supabaseAdmin = getSupabaseAdminClient();
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    if (error || !data?.user) {
+      throw new AppError("Invalid or expired access token", 401, "UNAUTHORIZED");
+    }
+    return data.user;
+  }
+};
+
 let activeTokenVerifier: AuthTokenVerifier = defaultTokenVerifier;
+let activeAdminTokenVerifier: AuthTokenVerifier = defaultAdminTokenVerifier;
 let emailVerificationRequiredOverride: boolean | null = null;
 
 export interface AuthLogoutHandler {
@@ -53,6 +65,14 @@ export function setTokenVerifier(verifier: AuthTokenVerifier): void {
 
 export function resetTokenVerifier(): void {
   activeTokenVerifier = defaultTokenVerifier;
+}
+
+export function setAdminTokenVerifier(verifier: AuthTokenVerifier): void {
+  activeAdminTokenVerifier = verifier;
+}
+
+export function resetAdminTokenVerifier(): void {
+  activeAdminTokenVerifier = defaultAdminTokenVerifier;
 }
 
 export function setLogoutHandler(handler: AuthLogoutHandler): void {
@@ -87,6 +107,26 @@ export function assertEmailVerificationEligibility(authUser: User): void {
 
 export async function verifyAccessToken(token: string): Promise<User> {
   return activeTokenVerifier.verifyToken(token);
+}
+
+export async function verifyAdminAccessToken(token: string): Promise<User> {
+  return activeAdminTokenVerifier.verifyToken(token);
+}
+
+function extractMetadataDisplayName(authUser: User): string {
+  const candidates = [
+    authUser.user_metadata?.full_name,
+    authUser.user_metadata?.name,
+    authUser.user_metadata?.display_name
+  ];
+
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim().length > 0) {
+      return candidate.trim();
+    }
+  }
+
+  return "";
 }
 
 /**
@@ -134,12 +174,7 @@ export async function getOrCreateProfileForAuthUser(
   }
 
   // Derive safe display name without trusting metadata for roles
-  const metadataName =
-    typeof authUser.user_metadata?.display_name === "string"
-      ? authUser.user_metadata.display_name.trim()
-      : typeof authUser.user_metadata?.full_name === "string"
-      ? authUser.user_metadata.full_name.trim()
-      : "";
+  const metadataName = extractMetadataDisplayName(authUser);
 
   const derivedDisplayName =
     displayNameOverride?.trim() ||
@@ -393,6 +428,128 @@ export async function loginUser(input: LoginInput): Promise<LoginResult> {
   };
 }
 
+export interface GoogleSyncResult {
+  profile: UserProfileDto;
+  user: UserProfileDto;
+}
+
+/**
+ * Verifies a Supabase OAuth access token via the Admin client and upserts the
+ * corresponding CampuFix UserProfile without overwriting existing roles.
+ */
+export async function syncGoogleOAuthUser(accessToken: string): Promise<GoogleSyncResult> {
+  const authUser = await verifyAdminAccessToken(accessToken);
+
+  const email = authUser.email?.trim().toLowerCase();
+  if (!email) {
+    throw new AppError(
+      "Authenticated user does not have a valid email address",
+      401,
+      "UNAUTHORIZED"
+    );
+  }
+
+  const metadataName = extractMetadataDisplayName(authUser);
+  const derivedDisplayName = (
+    metadataName ||
+    email.split("@")[0] ||
+    "Campus User"
+  ).slice(0, 100);
+
+  let profile: UserProfile | null = await prisma.userProfile.findUnique({
+    where: { authUserId: authUser.id }
+  });
+
+  if (profile) {
+    if (profile.email.trim().toLowerCase() !== email) {
+      throw new AppError(
+        "Authenticated identity conflicts with an existing profile email",
+        409,
+        "DUPLICATE_PROFILE"
+      );
+    }
+
+    if (profile.accountStatus === AccountStatus.SUSPENDED) {
+      throw new AppError(
+        "Your account has been suspended. Please contact an administrator.",
+        403,
+        "ACCOUNT_SUSPENDED"
+      );
+    }
+
+    const nextDisplayName = metadataName
+      ? metadataName.slice(0, 100)
+      : !profile.displayName.trim()
+      ? derivedDisplayName
+      : null;
+
+    if (nextDisplayName && nextDisplayName !== profile.displayName) {
+      profile = await prisma.userProfile.update({
+        where: { id: profile.id },
+        data: { displayName: nextDisplayName }
+      });
+    }
+
+    const dto = toUserProfileDto(profile);
+    return { profile: dto, user: dto };
+  }
+
+  // Reject duplicate/ambiguous profiles without silent identity relinking
+  const existingByEmail = await prisma.userProfile.findUnique({
+    where: { email }
+  });
+
+  if (existingByEmail) {
+    throw new AppError(
+      "An account profile with this email already exists and cannot be relinked",
+      409,
+      "DUPLICATE_PROFILE"
+    );
+  }
+
+  try {
+    profile = await prisma.userProfile.create({
+      data: {
+        authUserId: authUser.id,
+        email,
+        displayName: derivedDisplayName,
+        role: UserRole.STUDENT,
+        accountStatus: AccountStatus.ACTIVE
+      }
+    });
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      const concurrent = await prisma.userProfile.findUnique({
+        where: { authUserId: authUser.id }
+      });
+      if (concurrent && concurrent.email.trim().toLowerCase() === email) {
+        if (concurrent.accountStatus === AccountStatus.SUSPENDED) {
+          throw new AppError(
+            "Your account has been suspended. Please contact an administrator.",
+            403,
+            "ACCOUNT_SUSPENDED"
+          );
+        }
+        profile = concurrent;
+      } else {
+        throw new AppError(
+          "An account profile with this email already exists and cannot be relinked",
+          409,
+          "DUPLICATE_PROFILE"
+        );
+      }
+    } else {
+      throw err;
+    }
+  }
+
+  const dto = toUserProfileDto(profile);
+  return { profile: dto, user: dto };
+}
+
 /**
  * Signs out the current authenticated session without relinking or mutating profile identity.
  */
@@ -410,7 +567,7 @@ export async function requestPasswordRecovery(input: ForgotPasswordInput): Promi
   try {
     const supabase = getSupabaseClient();
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `/reset-password`
+      redirectTo: `${env.APP_BASE_URL.replace(/\/+$/, "")}/reset-password`
     });
     if (error) {
       console.error("Password recovery request failed:", error.status ?? "unknown");

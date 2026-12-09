@@ -8,13 +8,15 @@ import {
   handleLogin,
   handleLogout,
   handleGetMe,
-  handleForgotPassword
+  handleForgotPassword,
+  handleGoogleSync
 } from "./auth.controller.js";
 
 export const authRouter = Router();
 
 authRouter.post("/register", authRateLimiter, handleRegister);
 authRouter.post("/login", authRateLimiter, handleLogin);
+authRouter.post("/google-sync", authRateLimiter, handleGoogleSync);
 authRouter.post("/logout", authRateLimiter, authenticate, handleLogout);
 authRouter.post("/forgot-password", authRateLimiter, handleForgotPassword);
 authRouter.use("/invitations", authRateLimiter, publicInvitationsRouter);
