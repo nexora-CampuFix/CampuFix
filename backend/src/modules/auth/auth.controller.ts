@@ -1,11 +1,13 @@
 import { Request, Response, NextFunction } from "express";
 import { AppError } from "../../middleware/errorHandler.js";
+import { extractBearerToken } from "../../middleware/auth.middleware.js";
 import { registerSchema, loginSchema, forgotPasswordSchema } from "./auth.schema.js";
 import {
   registerPublicUser,
   loginUser,
   logoutUser,
-  requestPasswordRecovery
+  requestPasswordRecovery,
+  syncGoogleOAuthUser
 } from "./auth.service.js";
 import { toUserProfileDto } from "./auth.dto.js";
 
@@ -95,6 +97,30 @@ export async function handleLogout(
       data: {
         message: "Logged out successfully"
       }
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleGoogleSync(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const token = extractBearerToken(req.headers.authorization);
+    if (!token) {
+      throw new AppError(
+        "Missing or malformed Authorization Bearer header",
+        401,
+        "UNAUTHORIZED"
+      );
+    }
+
+    const result = await syncGoogleOAuthUser(token);
+    res.status(200).json({
+      data: result
     });
   } catch (err) {
     next(err);

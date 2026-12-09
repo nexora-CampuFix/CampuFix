@@ -18,7 +18,7 @@ declare global {
   }
 }
 
-function extractBearerToken(authHeader?: string): string | null {
+export function extractBearerToken(authHeader?: string): string | null {
   if (!authHeader) {
     return null;
   }

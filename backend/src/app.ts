@@ -2,10 +2,11 @@ import express, { Express, Request, Response, NextFunction } from "express";
 import cors from "cors";
 import { env, parseCorsAllowlist } from "./config/env.js";
 import { requestLogger } from "./middleware/requestLogger.js";
-import { apiRateLimiter } from "./middleware/rateLimiter.js";
+import { apiRateLimiter, authRateLimiter } from "./middleware/rateLimiter.js";
 import { AppError, errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { healthRouter } from "./routes/health.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { handleGoogleSync } from "./modules/auth/auth.controller.js";
 import { usersRouter } from "./modules/users/user.routes.js";
 import { adminInvitationsRouter } from "./modules/invitations/invitation.routes.js";
 import { adminAuditRouter } from "./modules/audit/audit.routes.js";
@@ -73,6 +74,7 @@ export function createApp(): Express {
   app.use("/api/v1", apiRateLimiter);
 
   // Auth and User profile routes
+  app.post("/api/auth/google-sync", apiRateLimiter, authRateLimiter, handleGoogleSync);
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/users", usersRouter);
 
