@@ -42,6 +42,8 @@ import {
 import {
   deleteRequestAttachment,
   getRequestAttachmentFile,
+  replaceAttachmentSchema,
+  replaceRequestAttachment,
   uploadAttachmentsSchema,
   uploadRequestAttachments
 } from "./maintenance-request.attachments.js";
@@ -62,6 +64,26 @@ export async function handleUploadAttachments(
     const { files } = uploadAttachmentsSchema.parse(req.body ?? {});
     const attachments = await uploadRequestAttachments(actor, requestId, files);
     res.status(201).json({ data: { attachments } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleReplaceAttachment(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const actor = getAuthenticatedProfile(req);
+    const { requestId, attachmentId } = attachmentParamSchema.parse(req.params);
+    const body =
+      req.body && typeof req.body === "object" && "file" in req.body
+        ? (req.body as { file: unknown }).file
+        : req.body ?? {};
+    const file = replaceAttachmentSchema.parse(body);
+    const attachment = await replaceRequestAttachment(actor, requestId, attachmentId, file);
+    res.status(200).json({ data: { attachment } });
   } catch (err) {
     next(err);
   }

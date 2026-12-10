@@ -15,6 +15,7 @@ This directory contains the Sprint 1 backend readiness deliverables for **CampuF
 | **SCRUM-53** | Identity Reconciliation Procedure | [SCRUM-53-identity-reconciliation-procedure.md](./SCRUM-53-identity-reconciliation-procedure.md) | Complete |
 | **SCRUM-56** | Request API & DB Contract Readiness (Beta 1.0) | [SCRUM-56-request-api-db-contract-readiness.md](./SCRUM-56-request-api-db-contract-readiness.md) | Complete |
 | **SCRUM-55** | Legacy Request & Category Reconciliation Plan | [SCRUM-55-legacy-request-category-reconciliation.md](./SCRUM-55-legacy-request-category-reconciliation.md) | Complete |
+| **Item 37** | Private Image Attachments, Validation & Scoped Storage Verification | [ITEM-37-private-attachment-storage-verification.md](./ITEM-37-private-attachment-storage-verification.md) | Complete |
 
 ## Supporting Artifacts
 
@@ -22,3 +23,4 @@ This directory contains the Sprint 1 backend readiness deliverables for **CampuF
 - Isolated restore verification scripts: [`backend/scripts/verify-isolated-restore.sh`](../../backend/scripts/verify-isolated-restore.sh) | [`backend/scripts/verify-isolated-restore.ps1`](../../backend/scripts/verify-isolated-restore.ps1)
 - Isolated admin bootstrap tests: [`backend/tests/admin-bootstrap.isolated.test.ts`](../../backend/tests/admin-bootstrap.isolated.test.ts)
 - Isolated request contract tests: [`backend/tests/request-contract.isolated.test.ts`](../../backend/tests/request-contract.isolated.test.ts)
+- Isolated attachment storage & ownership tests: [`backend/tests/request-attachments.isolated.test.ts`](../../backend/tests/request-attachments.isolated.test.ts)

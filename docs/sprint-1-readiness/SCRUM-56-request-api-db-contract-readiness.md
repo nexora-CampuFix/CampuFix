@@ -18,9 +18,10 @@ All routes require `authenticate` (Bearer JWT) and `requestsRateLimiter`:
 - `POST /api/v1/requests/:requestId/start` — Assigned Technician -> `IN_PROGRESS`
 - `POST /api/v1/requests/:requestId/resolve` — Assigned Technician -> `RESOLVED` (requires `resolutionNotes`, 1–2000 chars)
 - `POST /api/v1/requests/:requestId/close` — Admin -> `CLOSED`
-- `POST /api/v1/requests/:requestId/attachments` — Upload 1–5 images (route-level `express.json({ limit: "35mb" })`)
-- `GET /api/v1/requests/:requestId/attachments/:attachmentId` — Private authenticated download
-- `DELETE /api/v1/requests/:requestId/attachments/:attachmentId` — Owner or Admin delete
+- `POST /api/v1/requests/:requestId/attachments` — Upload 1–5 images (route-level `express.json({ limit: "35mb" })`, lifecycle-locked)
+- `GET /api/v1/requests/:requestId/attachments/:attachmentId` — Private authenticated download (read-only access retained on locked/terminal requests)
+- `PUT /api/v1/requests/:requestId/attachments/:attachmentId` — Replace single image (route-level `express.json({ limit: "10mb" })`, owner-only while eligible)
+- `DELETE /api/v1/requests/:requestId/attachments/:attachmentId` — Owner (while eligible) or Admin delete
 - `GET /api/v1/requests/:requestId/status-history` & `GET /api/v1/requests/:requestId/assignment-history`
 
 ## 3. Validation, Numbering & Attachment Contract Rules
@@ -39,7 +40,8 @@ All routes require `authenticate` (Bearer JWT) and `requestsRateLimiter`:
   - Max `5` attachments per request (`MAX_ATTACHMENTS_PER_REQUEST = 5`).
   - Max `5 MB` (`5 * 1024 * 1024` bytes) per file (`MAX_ATTACHMENT_SIZE_BYTES`).
   - Allowed declared MIME types: `image/jpeg`, `image/jpg`, `image/png`, `image/webp`.
-  - Magic-byte verification (`detectVerifiedImageMime`) validates actual JPEG (`FF D8 FF`), PNG (`89 50 4E 47 0D 0A 1A 0A`), or WEBP (`RIFF....WEBP`) headers.
+  - Magic-byte verification (`detectVerifiedImageMime`) plus full decoding, safe re-encoding, and EXIF/metadata stripping via `sharp` (`validateAndSanitizeImage`).
+  - Requester mutations (`POST`/`PUT`/`DELETE`) are permanently locked (`409 ATTACHMENT_MUTATION_LOCKED`) outside `SUBMITTED`/`UNDER_REVIEW` or once any Admin approval or Technician assignment has ever occurred, guarded atomically with `SELECT ... FOR UPDATE`.
   - Private DTO URL: `/api/v1/requests/${requestId}/attachments/${attachmentId}`.
 - **Role-Specific DTO Privacy (`maintenance-request.dto.ts`):**
   - `TechnicianMaintenanceRequestDto`: strictly omits `requesterId`, `requester`, and `actorUserId`/`actor` from `statusHistories` and `assignmentHistories`.

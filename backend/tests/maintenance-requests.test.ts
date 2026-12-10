@@ -1022,11 +1022,9 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
   });
 
   describe("5. Task 6: Request Number, Field-Level Validation, Idempotency & Attachments", () => {
-    // 1x1 valid PNG magic-byte payload
-    const validPngBase64 = Buffer.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52
-    ]).toString("base64");
+    // Valid decodable 1x1 transparent PNG payload
+    const validPngBase64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
     it("enforces title (5-120) and description (20-2000) lengths with structured field errors", async () => {
       installMockTokenVerifier();
