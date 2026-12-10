@@ -95,3 +95,15 @@ JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public'
   AND p.prosecdef = true
 ORDER BY p.proname;
+
+-- 9. Supabase Storage buckets visibility audit (Source Item 37: verify no public buckets exist)
+-- Expected result: 0 rows with public = true (all buckets private or no buckets configured).
+SELECT
+  id,
+  name,
+  public,
+  file_size_limit,
+  allowed_mime_types,
+  created_at
+FROM storage.buckets
+ORDER BY name;
