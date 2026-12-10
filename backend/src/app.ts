@@ -56,10 +56,10 @@ export function createApp(): Express {
     })
   );
 
-  // Body parsing with explicit size limit (attachment uploads use route-level 35mb limit)
+  // Body parsing with explicit size limit (attachment upload/replace routes use route-level JSON limits)
   const standardJsonParser = express.json({ limit: "100kb" });
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (req.path.endsWith("/attachments")) {
+    if (req.path.includes("/attachments")) {
       next();
       return;
     }

@@ -15,6 +15,7 @@ import {
   handleListRequests,
   handleReassignTechnician,
   handleRejectRequest,
+  handleReplaceAttachment,
   handleResolveRequest,
   handleReviewRequest,
   handleStartWork,
@@ -51,7 +52,7 @@ maintenanceRequestsRouter.post("/:requestId/close", handleCloseRequest);
 maintenanceRequestsRouter.post("/:requestId/start", handleStartWork);
 maintenanceRequestsRouter.post("/:requestId/resolve", handleResolveRequest);
 
-// Attachments (0-5 images, <= 5 MB each, private access)
+// Attachments (0-5 images, <= 5 MB each, private access, lifecycle-locked mutations)
 maintenanceRequestsRouter.post(
   "/:requestId/attachments",
   express.json({ limit: "35mb" }),
@@ -60,6 +61,11 @@ maintenanceRequestsRouter.post(
 maintenanceRequestsRouter.get(
   "/:requestId/attachments/:attachmentId",
   handleGetAttachment
+);
+maintenanceRequestsRouter.put(
+  "/:requestId/attachments/:attachmentId",
+  express.json({ limit: "10mb" }),
+  handleReplaceAttachment
 );
 maintenanceRequestsRouter.delete(
   "/:requestId/attachments/:attachmentId",

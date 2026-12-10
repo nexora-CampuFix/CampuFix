@@ -59,7 +59,8 @@ University campuses generate a steady stream of facility issues across buildings
 
 ### 📸 Verified Private Photo Attachments
 - Up to **5 images** per request (`JPG`, `JPEG`, `PNG`, `WEBP`), max **5 MB** per file.
-- Server-side **magic-byte verification** ensures uploaded files match their declared image format before storing them privately and serving them exclusively through authenticated, role-authorized API endpoints.
+- Server-side **magic-byte verification, full image decoding/re-encoding, and EXIF metadata stripping (`sharp`)** validate uploaded files before storing them privately and serving them exclusively through authenticated, role-authorized API endpoints.
+- Requester attachment mutations (add, replace, remove) are atomically guarded (`FOR UPDATE`) and permanently locked once a request leaves `SUBMITTED`/`UNDER_REVIEW` or has ever been approved or assigned.
 
 ### 📜 Governance, Security & Auditability
 - **Immutable History:** Every status transition (`RequestStatusHistory`) and technician dispatch (`AssignmentHistory`) is recorded chronologically.
@@ -103,8 +104,8 @@ stateDiagram-v2
 
 | Role | Onboarding | Capabilities | Privacy Boundary |
 | :--- | :--- | :--- | :--- |
-| **`STUDENT`** | Public self-registration or Google OAuth | Submit requests, upload/delete attachments, track progress, cancel eligible tickets | Can view and manage **only their own** submitted requests |
-| **`STAFF`** | Public self-registration | Submit requests, upload/delete attachments, track progress, cancel eligible tickets | Can view and manage **only their own** submitted requests |
+| **`STUDENT`** | Public self-registration or Google OAuth | Submit requests, upload/replace/delete eligible attachments, track progress, cancel eligible tickets | Can view and manage **only their own** submitted requests |
+| **`STAFF`** | Public self-registration | Submit requests, upload/replace/delete eligible attachments, track progress, cancel eligible tickets | Can view and manage **only their own** submitted requests |
 | **`TECHNICIAN`** | Admin-only email invitation | View assigned tickets, start work, submit resolution notes | **Strict reporter isolation:** never receives reporter ID, name, or email in any endpoint or history |
 | **`ADMIN`** | Guarded CLI bootstrap or Admin invitation | Triage, prioritize (`LOW`–`URGENT`), approve/reject, assign/reassign, verify & close, manage users & reference data, inspect audit logs | Full operational and audit visibility |
 
