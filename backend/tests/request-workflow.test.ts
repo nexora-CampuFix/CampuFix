@@ -430,18 +430,14 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
       expect(techCloseAttempt.status).toBe(403);
       expect(techCloseAttempt.body.error.code).toBe("FORBIDDEN");
 
-      // Step 10: Admin verifies resolved work and closes request (RESOLVED -> CLOSED)
+      // Step 10: RESOLVED is the final successful state; post-resolution transitions are rejected
       const closeRes = await request(app)
         .post(`/api/v1/requests/${requestId}/close`)
         .set("Authorization", `Bearer ${adminActor.token}`)
-        .send({ note: "Inspected lab cooling and verified resolution" });
+        .send({ note: "Attempted post-resolution transition" });
 
-      expect(closeRes.status).toBe(200);
-      expect(closeRes.body.data.request.status).toBe(RequestStatus.CLOSED);
-      expect(closeRes.body.data.request.closedAt).toBeTruthy();
-      expect(closeRes.body.data.request.resolutionNotes).toBe(
-        "Replaced faulty starter capacitor and verified cooling output at 18C."
-      );
+      expect(closeRes.status).toBe(400);
+      expect(closeRes.body.error.code).toBe("INVALID_STATUS_TRANSITION");
 
       // Step 11: Verify complete status history and assignment history preservation
       const statusHistRes = await request(app)
@@ -480,10 +476,6 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
         {
           previousStatus: RequestStatus.IN_PROGRESS,
           newStatus: RequestStatus.RESOLVED
-        },
-        {
-          previousStatus: RequestStatus.RESOLVED,
-          newStatus: RequestStatus.CLOSED
         }
       ]);
 
@@ -520,14 +512,14 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
         }
       });
 
-      // Step 12: Student A can view own closed request and see status & resolution notes
+      // Step 12: Student A can view own resolved request and see status & resolution notes
       const studentDetailRes = await request(app)
         .get(`/api/v1/requests/${requestId}`)
         .set("Authorization", `Bearer ${studentA.token}`);
       expect(studentDetailRes.status).toBe(200);
       expect(studentDetailRes.body.data.request).toMatchObject({
         id: requestId,
-        status: RequestStatus.CLOSED,
+        status: RequestStatus.RESOLVED,
         priority: RequestPriority.URGENT,
         resolutionNotes:
           "Replaced faulty starter capacitor and verified cooling output at 18C."
@@ -853,20 +845,13 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
         "INVALID_STATUS_TRANSITION"
       );
 
-      // Move to CLOSED
-      await request(app)
+      // - /close from RESOLVED must fail (RESOLVED is final and read-only)
+      const closeFromResolved = await request(app)
         .post(`/api/v1/requests/${requestId}/close`)
         .set("Authorization", `Bearer ${adminActor.token}`)
         .send();
-
-      // While CLOSED:
-      // - /close again must fail
-      const closeFromClosed = await request(app)
-        .post(`/api/v1/requests/${requestId}/close`)
-        .set("Authorization", `Bearer ${adminActor.token}`)
-        .send();
-      expect(closeFromClosed.status).toBe(400);
-      expect(closeFromClosed.body.error.code).toBe(
+      expect(closeFromResolved.status).toBe(400);
+      expect(closeFromResolved.body.error.code).toBe(
         "INVALID_STATUS_TRANSITION"
       );
     });
