@@ -452,16 +452,22 @@ describe("CampuFix - P09 Frontend API Integration (Role-Based Screens, Forms, Wo
       expect(serializedResolve).not.toContain(studentActor.id);
       expect(serializedResolve).not.toContain("requester");
 
-      // Step F: ADMIN verifies resolution and closes the request
+      // Step F: RESOLVED is the final successful state; post-resolution /close is rejected
       const closeRes = await request(app)
         .post(`/api/v1/requests/${requestId}/close`)
         .set("Authorization", `Bearer ${adminActor.token}`)
-        .send({ note: "Inspected projector mount; closing request." });
-      expect(closeRes.status).toBe(200);
-      expect(closeRes.body.data.request.status).toBe(RequestStatus.CLOSED);
-      expect(closeRes.body.data.request.closedAt).toBeTruthy();
-      expect(closeRes.body.data.request.statusHistories.length).toBe(8);
-      expect(closeRes.body.data.request.assignmentHistories.length).toBe(2);
+        .send({ note: "Attempted post-resolution transition." });
+      expect(closeRes.status).toBe(400);
+      expect(closeRes.body.error.code).toBe("INVALID_STATUS_TRANSITION");
+
+      const adminDetailRes = await request(app)
+        .get(`/api/v1/requests/${requestId}`)
+        .set("Authorization", `Bearer ${adminActor.token}`);
+      expect(adminDetailRes.status).toBe(200);
+      expect(adminDetailRes.body.data.request.status).toBe(RequestStatus.RESOLVED);
+      expect(adminDetailRes.body.data.request.closedAt).toBeNull();
+      expect(adminDetailRes.body.data.request.statusHistories.length).toBe(7);
+      expect(adminDetailRes.body.data.request.assignmentHistories.length).toBe(2);
     });
   });
 

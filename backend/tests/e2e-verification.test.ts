@@ -560,17 +560,16 @@ describe("CampuFix - P10 End-to-End Verification and Security Suite", () => {
         resolutionNotes
       );
 
-      // Step 15: Admin closes the request (RESOLVED -> CLOSED)
+      // Step 15: RESOLVED is the final successful state; post-resolution transitions are rejected
       const closeRes = await request(app)
         .post(`/api/v1/requests/${mainRequestId}/close`)
         .set("Authorization", `Bearer ${adminAccount.accessToken}`)
         .send({
-          note: "Verified lighting repair in Room 204; closing request."
+          note: "Attempted post-resolution transition."
         });
 
-      expect(closeRes.status).toBe(200);
-      expect(closeRes.body.data.request.status).toBe(RequestStatus.CLOSED);
-      expect(closeRes.body.data.request.closedAt).toBeTruthy();
+      expect(closeRes.status).toBe(400);
+      expect(closeRes.body.error.code).toBe("INVALID_STATUS_TRANSITION");
 
       // Step 16: Student/staff checks the final status and complete status history
       const studentFinalRes = await request(app)
@@ -579,13 +578,13 @@ describe("CampuFix - P10 End-to-End Verification and Security Suite", () => {
 
       expect(studentFinalRes.status).toBe(200);
       expect(studentFinalRes.body.data.request.status).toBe(
-        RequestStatus.CLOSED
+        RequestStatus.RESOLVED
       );
       expect(studentFinalRes.body.data.request.resolutionNotes).toBe(
         resolutionNotes
       );
       expect(studentFinalRes.body.data.request.resolvedAt).toBeTruthy();
-      expect(studentFinalRes.body.data.request.closedAt).toBeTruthy();
+      expect(studentFinalRes.body.data.request.closedAt).toBeNull();
 
       const transitions = (
         studentFinalRes.body.data.request.statusHistories as Array<{
@@ -600,8 +599,7 @@ describe("CampuFix - P10 End-to-End Verification and Security Suite", () => {
         "UNDER_REVIEW->APPROVED",
         "APPROVED->ASSIGNED",
         "ASSIGNED->IN_PROGRESS",
-        "IN_PROGRESS->RESOLVED",
-        "RESOLVED->CLOSED"
+        "IN_PROGRESS->RESOLVED"
       ]);
     });
   });

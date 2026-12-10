@@ -591,6 +591,17 @@ export async function deleteRequestAttachment(
 
     assertRequestOwnership(actor, target, { allowAdmin: true });
 
+    if (
+      target.status === RequestStatus.RESOLVED ||
+      target.status === RequestStatus.CLOSED
+    ) {
+      throw new AppError(
+        `Attachments cannot be modified once a request is ${target.status}`,
+        409,
+        "ATTACHMENT_MUTATION_LOCKED"
+      );
+    }
+
     if (actor.role !== UserRole.ADMIN) {
       await assertRequesterAttachmentMutationAllowed(tx, target);
     }
