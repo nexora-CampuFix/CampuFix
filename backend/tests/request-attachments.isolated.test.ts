@@ -41,6 +41,7 @@ import {
   MAX_ATTACHMENTS_PER_REQUEST,
   MAX_ATTACHMENT_SIZE_BYTES,
   AttachmentStorage,
+  createSupabaseAttachmentStorage,
   deleteRequestAttachment,
   getRequestAttachmentFile,
   replaceRequestAttachment,
@@ -719,6 +720,202 @@ describe("SCRUM-32 & Item 37: Isolated Private Attachment Storage, Decoding, Lif
           throw new Error("Disk I/O error");
         }
       });
+
+      await expect(
+        deleteRequestAttachment(ownerStudent, REQUEST_ID, ATTACHMENT_ID)
+      ).rejects.toMatchObject({ statusCode: 500, code: "ATTACHMENT_DELETE_FAILED" });
+    });
+  });
+
+  describe("5. Private Supabase Storage Adapter", () => {
+    function createMockSupabaseStorageClient() {
+      const objects = new Map<string, { buffer: Buffer; contentType?: string }>();
+      let bucketExists = false;
+      let bucketIsPublic = false;
+
+      const upload = vi.fn(
+        async (
+          key: string,
+          body: Buffer,
+          opts?: { contentType?: string; upsert?: boolean; cacheControl?: string }
+        ) => {
+          if (!bucketExists) {
+            return { data: null, error: { message: "Bucket not found", statusCode: "404" } };
+          }
+          if (!opts?.upsert && objects.has(key)) {
+            return { data: null, error: { message: "The resource already exists" } };
+          }
+          objects.set(key, { buffer: Buffer.from(body), contentType: opts?.contentType });
+          return { data: { path: key }, error: null };
+        }
+      );
+
+      const download = vi.fn(async (key: string) => {
+        const found = objects.get(key);
+        if (!found) {
+          return { data: null, error: { message: "Object not found" } };
+        }
+        return {
+          data: new Blob([new Uint8Array(found.buffer)], {
+            type: found.contentType ?? "application/octet-stream"
+          }),
+          error: null
+        };
+      });
+
+      const remove = vi.fn(async (keys: string[]) => {
+        for (const key of keys) {
+          objects.delete(key);
+        }
+        return { data: keys.map((name) => ({ name })), error: null };
+      });
+
+      const getBucket = vi.fn(async (name: string) => {
+        if (!bucketExists) {
+          return {
+            data: null,
+            error: { message: "Bucket not found", statusCode: "404" }
+          };
+        }
+        return {
+          data: { id: name, name, public: bucketIsPublic },
+          error: null
+        };
+      });
+
+      const createBucket = vi.fn(
+        async (
+          name: string,
+          opts: {
+            public: boolean;
+            fileSizeLimit?: number;
+            allowedMimeTypes?: string[];
+          }
+        ) => {
+          bucketExists = true;
+          bucketIsPublic = opts.public;
+          return { data: { name }, error: null };
+        }
+      );
+
+      const from = vi.fn(() => ({ upload, download, remove }));
+
+      const client = {
+        storage: { getBucket, createBucket, from }
+      };
+
+      return {
+        rawClient: client,
+        objects,
+        setBucketState(exists: boolean, isPublic: boolean) {
+          bucketExists = exists;
+          bucketIsPublic = isPublic;
+        },
+        mocks: { getBucket, createBucket, from, upload, download, remove }
+      };
+    }
+
+    it("auto-provisions a private Supabase bucket with 5MB/MIME constraints, uploads sanitized images, reads back bytes, and deletes cleanly", async () => {
+      const mock = createMockSupabaseStorageClient();
+      const supabaseStorage = createSupabaseAttachmentStorage({
+        bucketName: "request-attachments",
+        getClient: () => mock.rawClient as never
+      });
+
+      setAttachmentStorage(supabaseStorage);
+
+      const uploaded = await uploadRequestAttachments(ownerStudent, REQUEST_ID, [
+        {
+          fileName: "evidence.png",
+          mimeType: "image/png",
+          contentBase64: VALID_PNG.toString("base64")
+        }
+      ]);
+
+      expect(uploaded).toHaveLength(1);
+      expect(uploaded[0]!.url).toBe(
+        `/api/v1/requests/${REQUEST_ID}/attachments/${uploaded[0]!.id}`
+      );
+
+      // Bucket auto-provisioned privately with matching size and MIME restrictions
+      expect(mock.mocks.createBucket).toHaveBeenCalledTimes(1);
+      expect(mock.mocks.createBucket).toHaveBeenCalledWith("request-attachments", {
+        public: false,
+        fileSizeLimit: MAX_ATTACHMENT_SIZE_BYTES,
+        allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"]
+      });
+
+      // Upload used verified canonical MIME, upsert: false, private cacheControl
+      expect(mock.mocks.from).toHaveBeenCalledWith("request-attachments");
+      expect(mock.mocks.upload).toHaveBeenCalledTimes(1);
+      const [storedKey, storedBuf, uploadOpts] = mock.mocks.upload.mock.calls[0]!;
+      expect(storedKey).toMatch(new RegExp(`^${REQUEST_ID}_.+\\.png$`));
+      expect(Buffer.isBuffer(storedBuf)).toBe(true);
+      expect(uploadOpts).toEqual({
+        contentType: "image/png",
+        upsert: false,
+        cacheControl: "private, no-store"
+      });
+
+      // Read back through adapter
+      const downloaded = await supabaseStorage.read(storedKey);
+      expect(downloaded.equals(storedBuf)).toBe(true);
+
+      // Delete through adapter
+      await supabaseStorage.delete(storedKey);
+      expect(mock.mocks.remove).toHaveBeenCalledWith([storedKey]);
+      expect(mock.objects.size).toBe(0);
+    });
+
+    it("refuses to upload if the configured Supabase bucket is public", async () => {
+      const mock = createMockSupabaseStorageClient();
+      mock.setBucketState(true, true);
+
+      const supabaseStorage = createSupabaseAttachmentStorage({
+        bucketName: "request-attachments",
+        getClient: () => mock.rawClient as never
+      });
+      setAttachmentStorage(supabaseStorage);
+
+      await expect(
+        uploadRequestAttachments(ownerStudent, REQUEST_ID, [
+          {
+            fileName: "evidence.png",
+            mimeType: "image/png",
+            contentBase64: VALID_PNG.toString("base64")
+          }
+        ])
+      ).rejects.toMatchObject({ statusCode: 500, code: "ATTACHMENT_UPLOAD_FAILED" });
+
+      expect(mock.mocks.upload).not.toHaveBeenCalled();
+    });
+
+    it("propagates Supabase delete errors so the DB delete transaction rolls back", async () => {
+      const mock = createMockSupabaseStorageClient();
+      mock.setBucketState(true, false);
+      mock.mocks.remove.mockResolvedValueOnce({
+        data: [],
+        error: { message: "Storage outage" }
+      } as never);
+
+      const supabaseStorage = createSupabaseAttachmentStorage({
+        bucketName: "request-attachments",
+        getClient: () => mock.rawClient as never
+      });
+      setAttachmentStorage(supabaseStorage);
+
+      const storageKey = `${REQUEST_ID}_del_fail.png`;
+      txMock.requestAttachment.findFirst.mockResolvedValueOnce({
+        id: ATTACHMENT_ID,
+        requestId: REQUEST_ID,
+        uploaderId: OWNER_ID,
+        originalName: "del_fail.png",
+        mimeType: "image/png",
+        sizeBytes: VALID_PNG.length,
+        storageKey,
+        createdAt: new Date("2026-12-10T10:00:00.000Z")
+      });
+      txMock.requestAttachment.delete.mockResolvedValueOnce({ id: ATTACHMENT_ID });
 
       await expect(
         deleteRequestAttachment(ownerStudent, REQUEST_ID, ATTACHMENT_ID)

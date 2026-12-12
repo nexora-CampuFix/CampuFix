@@ -61,7 +61,7 @@ University campuses generate a steady stream of facility issues across buildings
 
 ### 📸 Verified Private Photo Attachments
 - Up to **5 images** per request (`JPG`, `JPEG`, `PNG`, `WEBP`), max **5 MB** per file.
-- Server-side **magic-byte verification, full image decoding/re-encoding, and EXIF metadata stripping (`sharp`)** validate uploaded files before storing them privately and serving them exclusively through authenticated, role-authorized API endpoints.
+- Server-side **magic-byte verification, full image decoding/re-encoding, and EXIF metadata stripping (`sharp`)** validate uploaded files before storing them in a **private Supabase Storage bucket** (`request-attachments`, `public: false`) and streaming them exclusively through authenticated, role-authorized API endpoints.
 - Requester attachment mutations (add, replace, remove) are atomically guarded (`FOR UPDATE`) and permanently locked once a request leaves `SUBMITTED`/`UNDER_REVIEW` or has ever been approved or assigned.
 
 ### 📜 Governance, Security & Auditability
@@ -125,7 +125,7 @@ flowchart LR
     Client["Frontend Client<br/>(React / TypeScript / Vite)"] -->|HTTPS + Bearer JWT| API["Express 5 Modular Monolith<br/>(CORS • Rate Limit • Zod • RBAC)"]
     API -->|JWT Verification & OAuth| Auth["Supabase Auth"]
     API -->|Prisma ORM v6| DB[("PostgreSQL<br/>(Supabase)")]
-    API -->|Authenticated Private I/O| Storage["Attachment Storage"]
+    API -->|Authenticated Private I/O| Storage["Supabase Storage<br/>(Private Bucket)"]
     API -->|Invitation Emails| SMTP["SMTP / Nodemailer"]
 ```
 
