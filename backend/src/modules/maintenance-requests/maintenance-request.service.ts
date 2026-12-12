@@ -13,6 +13,7 @@ import { validateLocationHierarchy } from "../reference-data/reference-data.serv
 import { isRequesterRole } from "../../middleware/authorize.js";
 import {
   assertAdminWorkflowAccess,
+  assertCanCancelRequest,
   assertCanCreateRequest,
   assertRequestOwnership,
   assertRequestReadAccess,
@@ -58,13 +59,12 @@ import {
 } from "./maintenance-request.schema.js";
 
 /**
- * Request statuses eligible for owner cancellation (before technician work starts).
+ * Request statuses eligible for owner cancellation (only before admin approval
+ * and technician assignment have ever occurred).
  */
 export const CANCELLABLE_REQUEST_STATUSES: ReadonlyArray<RequestStatus> = [
   RequestStatus.SUBMITTED,
-  RequestStatus.UNDER_REVIEW,
-  RequestStatus.APPROVED,
-  RequestStatus.ASSIGNED
+  RequestStatus.UNDER_REVIEW
 ];
 
 /**
@@ -123,6 +123,7 @@ async function getRequestAccessTargetInTxOrThrow(
   requestId: string
 ): Promise<
   RequestAccessTarget & {
+    id: string;
     status: RequestStatus;
     priority: RequestPriority | null;
   }
@@ -354,34 +355,138 @@ export async function createMaintenanceRequest(
 }
 
 /**
- * Cancels a maintenance request owned by the authenticated STUDENT_STAFF user
- * if the request is still in an eligible pre-work status (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`).
+ * Enforces requester cancellation eligibility atomically inside the locked transaction:
+ * - Rejects already-cancelled requests with 409 REQUEST_ALREADY_CANCELLED (safe conflict response,
+ *   preventing duplicate cancellation events or state corruption).
+ * - Rejects APPROVED/ASSIGNED requests and any request with persisted approval or technician
+ *   assignment history (even if status later changed or assignment was removed) with
+ *   409 CANCELLATION_LOCKED.
+ * - Rejects non-cancellable / terminal statuses (IN_PROGRESS, RESOLVED, CLOSED, REJECTED)
+ *   with 400 INVALID_STATUS_TRANSITION.
+ */
+async function assertRequesterCancellationAllowed(
+  tx: Prisma.TransactionClient,
+  target: {
+    id: string;
+    status: RequestStatus;
+    assignedTechnicianId: string | null;
+  }
+): Promise<void> {
+  if (target.status === RequestStatus.CANCELLED) {
+    throw new AppError(
+      "This maintenance request has already been cancelled",
+      409,
+      "REQUEST_ALREADY_CANCELLED"
+    );
+  }
+
+  if (target.status === RequestStatus.APPROVED) {
+    throw new AppError(
+      "Request cancellation is permanently locked after administrator approval",
+      409,
+      "CANCELLATION_LOCKED"
+    );
+  }
+
+  if (target.status === RequestStatus.ASSIGNED) {
+    throw new AppError(
+      "Request cancellation is permanently locked after a technician has been assigned",
+      409,
+      "CANCELLATION_LOCKED"
+    );
+  }
+
+  if (!CANCELLABLE_REQUEST_STATUSES.includes(target.status)) {
+    throw new AppError(
+      `Request cannot be cancelled when status is ${target.status}`,
+      400,
+      "INVALID_STATUS_TRANSITION"
+    );
+  }
+
+  if (target.assignedTechnicianId !== null) {
+    throw new AppError(
+      "Request cancellation is permanently locked after a technician has been assigned",
+      409,
+      "CANCELLATION_LOCKED"
+    );
+  }
+
+  const [priorApprovals, priorAssignmentEvents, priorAssignedStatuses] =
+    await Promise.all([
+      tx.requestStatusHistory.count({
+        where: {
+          requestId: target.id,
+          OR: [
+            { newStatus: RequestStatus.APPROVED },
+            { previousStatus: RequestStatus.APPROVED }
+          ]
+        }
+      }),
+      tx.assignmentHistory.count({
+        where: {
+          requestId: target.id
+        }
+      }),
+      tx.requestStatusHistory.count({
+        where: {
+          requestId: target.id,
+          OR: [
+            { newStatus: RequestStatus.ASSIGNED },
+            { previousStatus: RequestStatus.ASSIGNED },
+            { newStatus: RequestStatus.IN_PROGRESS },
+            { previousStatus: RequestStatus.IN_PROGRESS }
+          ]
+        }
+      })
+    ]);
+
+  if (priorApprovals > 0) {
+    throw new AppError(
+      "Request cancellation is permanently locked after administrator approval",
+      409,
+      "CANCELLATION_LOCKED"
+    );
+  }
+
+  if (priorAssignmentEvents > 0 || priorAssignedStatuses > 0) {
+    throw new AppError(
+      "Request cancellation is permanently locked after a technician assignment has occurred",
+      409,
+      "CANCELLATION_LOCKED"
+    );
+  }
+}
+
+/**
+ * Cancels a maintenance request owned by the authenticated STUDENT or STAFF user
+ * only when status is SUBMITTED or UNDER_REVIEW and neither Administrator approval
+ * nor Maintenance Technician assignment has ever occurred.
+ * Uses a row-level lock (`FOR UPDATE`), durable history lock checks, and a conditional
+ * update inside a transaction so repeated requests and concurrent approval/assignment
+ * cannot bypass eligibility or corrupt history.
  */
 export async function cancelMaintenanceRequest(
   actor: UserProfile,
   requestId: string,
   input?: CancelMaintenanceRequestInput
 ): Promise<StudentMaintenanceRequestDto> {
+  assertCanCancelRequest(actor);
+
   const note = input?.note ?? "Cancelled by requester";
 
-  const { previousStatus } = await prisma.$transaction(async (tx) => {
+  const { previousStatus, updated } = await prisma.$transaction(async (tx) => {
     await lockRequestRow(tx, requestId);
     const target = await getRequestAccessTargetInTxOrThrow(tx, requestId);
     assertRequestOwnership(actor, target, { allowAdmin: false });
-
-    if (!CANCELLABLE_REQUEST_STATUSES.includes(target.status)) {
-      throw new AppError(
-        `Request cannot be cancelled when status is ${target.status}`,
-        400,
-        "INVALID_STATUS_TRANSITION"
-      );
-    }
+    await assertRequesterCancellationAllowed(tx, target);
 
     const updatedResult = await tx.maintenanceRequest.updateMany({
       where: {
         id: requestId,
         requesterId: actor.id,
-        status: target.status
+        status: target.status,
+        assignedTechnicianId: null
       },
       data: {
         status: RequestStatus.CANCELLED
@@ -390,7 +495,7 @@ export async function cancelMaintenanceRequest(
 
     if (updatedResult.count !== 1) {
       throw new AppError(
-        "Request status changed concurrently. Please refresh and try again.",
+        "Request status or assignment changed concurrently. Please refresh and try again.",
         409,
         "CONCURRENT_MODIFICATION"
       );
@@ -406,13 +511,13 @@ export async function cancelMaintenanceRequest(
       }
     });
 
-    return { previousStatus: target.status };
-  }, TX_OPTIONS);
+    const row = await tx.maintenanceRequest.findUniqueOrThrow({
+      where: { id: requestId },
+      select: STUDENT_REQUEST_SELECT
+    });
 
-  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
-    where: { id: requestId },
-    select: STUDENT_REQUEST_SELECT
-  });
+    return { previousStatus: target.status, updated: row };
+  }, TX_OPTIONS);
 
   await recordAuditLog({
     actorUserId: actor.id,
@@ -420,8 +525,10 @@ export async function cancelMaintenanceRequest(
     targetType: "MaintenanceRequest",
     targetId: updated.id,
     metadata: {
+      requestNumber: updated.requestNumber,
       previousStatus,
-      newStatus: RequestStatus.CANCELLED
+      newStatus: RequestStatus.CANCELLED,
+      note
     }
   });
 
@@ -686,6 +793,8 @@ export async function getAccessibleRequestAssignmentHistory(
 
 /**
  * Administrative action: Moves a SUBMITTED request to UNDER_REVIEW.
+ * Uses row-level locking (`FOR UPDATE`) and a conditional update to prevent
+ * concurrent cancellation or transition races.
  */
 export async function reviewMaintenanceRequest(
   actor: UserProfile,
@@ -693,25 +802,38 @@ export async function reviewMaintenanceRequest(
   input?: ReviewMaintenanceRequestInput
 ): Promise<AdminMaintenanceRequestDto> {
   assertAdminWorkflowAccess(actor);
-  const target = await getRequestAccessTargetOrThrow(requestId);
-
-  if (target.status !== RequestStatus.SUBMITTED) {
-    throw new AppError(
-      `Request cannot be moved to Under Review when status is ${target.status}`,
-      400,
-      "INVALID_STATUS_TRANSITION"
-    );
-  }
 
   const note = input?.note ?? "Moved to Under Review";
 
-  await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+  const updated = await prisma.$transaction(async (tx) => {
+    await lockRequestRow(tx, requestId);
+    const target = await getRequestAccessTargetInTxOrThrow(tx, requestId);
+
+    if (target.status !== RequestStatus.SUBMITTED) {
+      throw new AppError(
+        `Request cannot be moved to Under Review when status is ${target.status}`,
+        400,
+        "INVALID_STATUS_TRANSITION"
+      );
+    }
+
+    const updatedResult = await tx.maintenanceRequest.updateMany({
+      where: {
+        id: requestId,
+        status: RequestStatus.SUBMITTED
+      },
       data: {
         status: RequestStatus.UNDER_REVIEW
       }
     });
+
+    if (updatedResult.count !== 1) {
+      throw new AppError(
+        "Request status changed concurrently. Please refresh and try again.",
+        409,
+        "CONCURRENT_MODIFICATION"
+      );
+    }
 
     await tx.requestStatusHistory.create({
       data: {
@@ -722,12 +844,12 @@ export async function reviewMaintenanceRequest(
         note
       }
     });
-  }, TX_OPTIONS);
 
-  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
-    where: { id: requestId },
-    select: ADMIN_REQUEST_SELECT
-  });
+    return tx.maintenanceRequest.findUniqueOrThrow({
+      where: { id: requestId },
+      select: ADMIN_REQUEST_SELECT
+    });
+  }, TX_OPTIONS);
 
   await recordAuditLog({
     actorUserId: actor.id,
@@ -745,6 +867,8 @@ export async function reviewMaintenanceRequest(
 
 /**
  * Administrative action: Approves an UNDER_REVIEW request (`UNDER_REVIEW -> APPROVED`).
+ * Uses row-level locking (`FOR UPDATE`) and a conditional update so concurrent
+ * requester cancellation cannot race with or bypass administrative approval.
  */
 export async function approveMaintenanceRequest(
   actor: UserProfile,
@@ -752,26 +876,39 @@ export async function approveMaintenanceRequest(
   input?: ApproveMaintenanceRequestInput
 ): Promise<AdminMaintenanceRequestDto> {
   assertAdminWorkflowAccess(actor);
-  const target = await getRequestAccessTargetOrThrow(requestId);
-
-  if (target.status !== RequestStatus.UNDER_REVIEW) {
-    throw new AppError(
-      `Request cannot be approved when status is ${target.status}`,
-      400,
-      "INVALID_STATUS_TRANSITION"
-    );
-  }
 
   const note = input?.note ?? "Request approved";
 
-  await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+  const updated = await prisma.$transaction(async (tx) => {
+    await lockRequestRow(tx, requestId);
+    const target = await getRequestAccessTargetInTxOrThrow(tx, requestId);
+
+    if (target.status !== RequestStatus.UNDER_REVIEW) {
+      throw new AppError(
+        `Request cannot be approved when status is ${target.status}`,
+        400,
+        "INVALID_STATUS_TRANSITION"
+      );
+    }
+
+    const updatedResult = await tx.maintenanceRequest.updateMany({
+      where: {
+        id: requestId,
+        status: RequestStatus.UNDER_REVIEW
+      },
       data: {
         status: RequestStatus.APPROVED,
         ...(input?.priority ? { priority: input.priority } : {})
       }
     });
+
+    if (updatedResult.count !== 1) {
+      throw new AppError(
+        "Request status changed concurrently. Please refresh and try again.",
+        409,
+        "CONCURRENT_MODIFICATION"
+      );
+    }
 
     await tx.requestStatusHistory.create({
       data: {
@@ -782,12 +919,12 @@ export async function approveMaintenanceRequest(
         note
       }
     });
-  }, TX_OPTIONS);
 
-  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
-    where: { id: requestId },
-    select: ADMIN_REQUEST_SELECT
-  });
+    return tx.maintenanceRequest.findUniqueOrThrow({
+      where: { id: requestId },
+      select: ADMIN_REQUEST_SELECT
+    });
+  }, TX_OPTIONS);
 
   await recordAuditLog({
     actorUserId: actor.id,
@@ -806,6 +943,8 @@ export async function approveMaintenanceRequest(
 
 /**
  * Administrative action: Rejects a SUBMITTED or UNDER_REVIEW request (`-> REJECTED`).
+ * Uses row-level locking (`FOR UPDATE`) and a conditional update to prevent
+ * concurrent cancellation or transition races.
  */
 export async function rejectMaintenanceRequest(
   actor: UserProfile,
@@ -813,25 +952,38 @@ export async function rejectMaintenanceRequest(
   input?: RejectMaintenanceRequestInput
 ): Promise<AdminMaintenanceRequestDto> {
   assertAdminWorkflowAccess(actor);
-  const target = await getRequestAccessTargetOrThrow(requestId);
-
-  if (!REJECTABLE_REQUEST_STATUSES.includes(target.status)) {
-    throw new AppError(
-      `Request cannot be rejected when status is ${target.status}`,
-      400,
-      "INVALID_STATUS_TRANSITION"
-    );
-  }
 
   const note = input?.note ?? input?.reason ?? "Request rejected";
 
-  await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
+  const { previousStatus, updated } = await prisma.$transaction(async (tx) => {
+    await lockRequestRow(tx, requestId);
+    const target = await getRequestAccessTargetInTxOrThrow(tx, requestId);
+
+    if (!REJECTABLE_REQUEST_STATUSES.includes(target.status)) {
+      throw new AppError(
+        `Request cannot be rejected when status is ${target.status}`,
+        400,
+        "INVALID_STATUS_TRANSITION"
+      );
+    }
+
+    const updatedResult = await tx.maintenanceRequest.updateMany({
+      where: {
+        id: requestId,
+        status: target.status
+      },
       data: {
         status: RequestStatus.REJECTED
       }
     });
+
+    if (updatedResult.count !== 1) {
+      throw new AppError(
+        "Request status changed concurrently. Please refresh and try again.",
+        409,
+        "CONCURRENT_MODIFICATION"
+      );
+    }
 
     await tx.requestStatusHistory.create({
       data: {
@@ -842,12 +994,14 @@ export async function rejectMaintenanceRequest(
         note
       }
     });
-  }, TX_OPTIONS);
 
-  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
-    where: { id: requestId },
-    select: ADMIN_REQUEST_SELECT
-  });
+    const row = await tx.maintenanceRequest.findUniqueOrThrow({
+      where: { id: requestId },
+      select: ADMIN_REQUEST_SELECT
+    });
+
+    return { previousStatus: target.status, updated: row };
+  }, TX_OPTIONS);
 
   await recordAuditLog({
     actorUserId: actor.id,
@@ -855,7 +1009,7 @@ export async function rejectMaintenanceRequest(
     targetType: "MaintenanceRequest",
     targetId: updated.id,
     metadata: {
-      previousStatus: target.status,
+      previousStatus,
       newStatus: RequestStatus.REJECTED
     }
   });
@@ -873,23 +1027,51 @@ export async function updateMaintenanceRequestPriority(
   input: UpdateRequestPriorityInput
 ): Promise<AdminMaintenanceRequestDto> {
   assertAdminWorkflowAccess(actor);
-  const target = await getRequestAccessTargetOrThrow(requestId);
 
-  if (!PRIORITY_EDITABLE_STATUSES.includes(target.status)) {
-    throw new AppError(
-      `Cannot set priority when request status is ${target.status}`,
-      400,
-      "INVALID_STATUS_TRANSITION"
-    );
-  }
+  const { previousPriority, status, updated } = await prisma.$transaction(
+    async (tx) => {
+      await lockRequestRow(tx, requestId);
+      const target = await getRequestAccessTargetInTxOrThrow(tx, requestId);
 
-  const updated = await prisma.maintenanceRequest.update({
-    where: { id: requestId },
-    data: {
-      priority: input.priority
+      if (!PRIORITY_EDITABLE_STATUSES.includes(target.status)) {
+        throw new AppError(
+          `Cannot set priority when request status is ${target.status}`,
+          400,
+          "INVALID_STATUS_TRANSITION"
+        );
+      }
+
+      const updatedResult = await tx.maintenanceRequest.updateMany({
+        where: {
+          id: requestId,
+          status: target.status
+        },
+        data: {
+          priority: input.priority
+        }
+      });
+
+      if (updatedResult.count !== 1) {
+        throw new AppError(
+          "Request status changed concurrently. Please refresh and try again.",
+          409,
+          "CONCURRENT_MODIFICATION"
+        );
+      }
+
+      const row = await tx.maintenanceRequest.findUniqueOrThrow({
+        where: { id: requestId },
+        select: ADMIN_REQUEST_SELECT
+      });
+
+      return {
+        previousPriority: target.priority,
+        status: target.status,
+        updated: row
+      };
     },
-    select: ADMIN_REQUEST_SELECT
-  });
+    TX_OPTIONS
+  );
 
   await recordAuditLog({
     actorUserId: actor.id,
@@ -897,9 +1079,9 @@ export async function updateMaintenanceRequestPriority(
     targetType: "MaintenanceRequest",
     targetId: updated.id,
     metadata: {
-      previousPriority: target.priority,
+      previousPriority,
       newPriority: input.priority,
-      status: target.status
+      status
     }
   });
 
@@ -909,6 +1091,8 @@ export async function updateMaintenanceRequestPriority(
 /**
  * Administrative action: Assigns an active technician to an APPROVED request (`APPROVED -> ASSIGNED`).
  * Preserves both status history and assignment history.
+ * Uses row-level locking (`FOR UPDATE`) and a conditional update so concurrent
+ * operations cannot race with or bypass technician assignment.
  */
 export async function assignTechnicianToRequest(
   actor: UserProfile,
@@ -916,52 +1100,73 @@ export async function assignTechnicianToRequest(
   input: AssignTechnicianInput
 ): Promise<AdminMaintenanceRequestDto> {
   assertAdminWorkflowAccess(actor);
-  const target = await getRequestAccessTargetOrThrow(requestId);
-
-  if (target.status !== RequestStatus.APPROVED) {
-    throw new AppError(
-      `Request can only be assigned when status is APPROVED (current status: ${target.status})`,
-      400,
-      "INVALID_STATUS_TRANSITION"
-    );
-  }
 
   const technician = await getActiveTechnicianOrThrow(input.technicianId);
   const note = input.note ?? `Assigned to technician ${technician.displayName}`;
 
-  await prisma.$transaction(async (tx) => {
-    await tx.maintenanceRequest.update({
-      where: { id: requestId },
-      data: {
-        assignedTechnicianId: technician.id,
-        status: RequestStatus.ASSIGNED
-      }
-    });
+  const { previousTechnicianId, updated } = await prisma.$transaction(
+    async (tx) => {
+      await lockRequestRow(tx, requestId);
+      const target = await getRequestAccessTargetInTxOrThrow(tx, requestId);
 
-    await tx.assignmentHistory.create({
-      data: {
-        requestId,
-        actorUserId: actor.id,
+      if (target.status !== RequestStatus.APPROVED) {
+        throw new AppError(
+          `Request can only be assigned when status is APPROVED (current status: ${target.status})`,
+          400,
+          "INVALID_STATUS_TRANSITION"
+        );
+      }
+
+      const updatedResult = await tx.maintenanceRequest.updateMany({
+        where: {
+          id: requestId,
+          status: RequestStatus.APPROVED
+        },
+        data: {
+          assignedTechnicianId: technician.id,
+          status: RequestStatus.ASSIGNED
+        }
+      });
+
+      if (updatedResult.count !== 1) {
+        throw new AppError(
+          "Request status or assignment changed concurrently. Please refresh and try again.",
+          409,
+          "CONCURRENT_MODIFICATION"
+        );
+      }
+
+      await tx.assignmentHistory.create({
+        data: {
+          requestId,
+          actorUserId: actor.id,
+          previousTechnicianId: target.assignedTechnicianId,
+          newTechnicianId: technician.id
+        }
+      });
+
+      await tx.requestStatusHistory.create({
+        data: {
+          requestId,
+          actorUserId: actor.id,
+          previousStatus: RequestStatus.APPROVED,
+          newStatus: RequestStatus.ASSIGNED,
+          note
+        }
+      });
+
+      const row = await tx.maintenanceRequest.findUniqueOrThrow({
+        where: { id: requestId },
+        select: ADMIN_REQUEST_SELECT
+      });
+
+      return {
         previousTechnicianId: target.assignedTechnicianId,
-        newTechnicianId: technician.id
-      }
-    });
-
-    await tx.requestStatusHistory.create({
-      data: {
-        requestId,
-        actorUserId: actor.id,
-        previousStatus: RequestStatus.APPROVED,
-        newStatus: RequestStatus.ASSIGNED,
-        note
-      }
-    });
-  }, TX_OPTIONS);
-
-  const updated = await prisma.maintenanceRequest.findUniqueOrThrow({
-    where: { id: requestId },
-    select: ADMIN_REQUEST_SELECT
-  });
+        updated: row
+      };
+    },
+    TX_OPTIONS
+  );
 
   await recordAuditLog({
     actorUserId: actor.id,
@@ -969,7 +1174,7 @@ export async function assignTechnicianToRequest(
     targetType: "MaintenanceRequest",
     targetId: updated.id,
     metadata: {
-      previousTechnicianId: target.assignedTechnicianId,
+      previousTechnicianId,
       newTechnicianId: technician.id,
       previousStatus: RequestStatus.APPROVED,
       newStatus: RequestStatus.ASSIGNED

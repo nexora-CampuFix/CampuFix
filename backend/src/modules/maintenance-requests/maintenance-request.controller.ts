@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getAuthenticatedProfile } from "../../middleware/authorize.js";
 import {
   assertAdminWorkflowAccess,
+  assertCanCancelRequest,
   assertCanCreateRequest
 } from "./maintenance-request.auth.js";
 import {
@@ -161,12 +162,14 @@ export async function handleCancelRequest(
   try {
     const actor = getAuthenticatedProfile(req);
     const { requestId } = requestIdParamSchema.parse(req.params);
+    assertCanCancelRequest(actor);
     const input = cancelMaintenanceRequestSchema.parse(req.body ?? {});
     const requestDto = await cancelMaintenanceRequest(actor, requestId, input);
 
     res.status(200).json({
       data: {
-        request: requestDto
+        request: requestDto,
+        message: `Maintenance request ${requestDto.requestNumber} has been cancelled.`
       }
     });
   } catch (err) {

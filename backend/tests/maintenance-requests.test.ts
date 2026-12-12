@@ -891,45 +891,53 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
   });
 
   describe("4. Eligible Request Cancellation & Restrictions", () => {
-    it("allows the owner to cancel their own request in eligible pre-work states (SUBMITTED, UNDER_REVIEW, APPROVED, ASSIGNED) and records history", async () => {
+    it("allows the owner to cancel their own request only in SUBMITTED or UNDER_REVIEW before approval/assignment, preserving record identity and history", async () => {
       installMockTokenVerifier();
 
       for (const eligibleStatus of [
         RequestStatus.SUBMITTED,
-        RequestStatus.UNDER_REVIEW,
-        RequestStatus.APPROVED,
-        RequestStatus.ASSIGNED
+        RequestStatus.UNDER_REVIEW
       ]) {
         const createRes = await request(app)
           .post("/api/v1/requests")
           .set("Authorization", `Bearer ${studentA.token}`)
           .send({
             title: `Cancellable from ${eligibleStatus} (${runId})`,
-            description: "Testing cancellation from eligible pre-work state.",
+            description: "Testing cancellation from eligible pre-approval state.",
             categoryId: categoryElectricalId,
             campusId: campusAId,
             blockId: blockA1Id
           });
         expect(createRes.status).toBe(201);
-        const reqId = createRes.body.data.request.id;
+        const created = createRes.body.data.request;
+        const reqId = created.id;
         createdRequestIds.push(reqId);
 
-        if (eligibleStatus !== RequestStatus.SUBMITTED) {
-          await prisma.maintenanceRequest.update({
-            where: { id: reqId },
-            data: { status: eligibleStatus }
-          });
+        if (eligibleStatus === RequestStatus.UNDER_REVIEW) {
+          const reviewRes = await request(app)
+            .post(`/api/v1/requests/${reqId}/review`)
+            .set("Authorization", `Bearer ${adminActor.token}`)
+            .send({ note: "Moving to review" });
+          expect(reviewRes.status).toBe(200);
         }
 
         const cancelRes = await request(app)
           .post(`/api/v1/requests/${reqId}/cancel`)
           .set("Authorization", `Bearer ${studentA.token}`)
-          .send({ note: `Cancelled while ${eligibleStatus}` });
+          .send({
+            confirmed: true,
+            note: `Cancelled while ${eligibleStatus}`
+          });
 
         expect(cancelRes.status).toBe(200);
-        expect(cancelRes.body.data.request.status).toBe(
-          RequestStatus.CANCELLED
-        );
+        expect(cancelRes.body.data.message).toContain(created.requestNumber);
+        expect(cancelRes.body.data.request).toMatchObject({
+          id: created.id,
+          requestNumber: created.requestNumber,
+          requesterId: studentA.id,
+          createdAt: created.createdAt,
+          status: RequestStatus.CANCELLED
+        });
 
         const histories = cancelRes.body.data.request.statusHistories;
         const lastHistory = histories[histories.length - 1];
@@ -939,25 +947,150 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
           newStatus: RequestStatus.CANCELLED,
           note: `Cancelled while ${eligibleStatus}`
         });
+
+        // Repeated cancellation must be rejected safely without duplicate history entries
+        const repeatRes = await request(app)
+          .post(`/api/v1/requests/${reqId}/cancel`)
+          .set("Authorization", `Bearer ${studentA.token}`)
+          .send({ confirmed: true, note: "Duplicate attempt" });
+        expect(repeatRes.status).toBe(409);
+        expect(repeatRes.body.error.code).toBe("REQUEST_ALREADY_CANCELLED");
+
+        const dbHistories = await prisma.requestStatusHistory.findMany({
+          where: { requestId: reqId }
+        });
+        expect(
+          dbHistories.filter((h) => h.newStatus === RequestStatus.CANCELLED)
+        ).toHaveLength(1);
       }
     });
 
-    it("rejects cancellation when work has started or request is in a non-cancellable state (IN_PROGRESS, RESOLVED, CLOSED, REJECTED, CANCELLED)", async () => {
+    it("permanently locks requester cancellation after admin approval or technician assignment, even if status changes or assignment is removed", async () => {
+      installMockTokenVerifier();
+
+      // 1. APPROVED and ASSIGNED states are locked with 409 CANCELLATION_LOCKED
+      for (const lockedStatus of [
+        RequestStatus.APPROVED,
+        RequestStatus.ASSIGNED
+      ]) {
+        const createRes = await request(app)
+          .post("/api/v1/requests")
+          .set("Authorization", `Bearer ${studentA.token}`)
+          .send({
+            title: `Locked in ${lockedStatus} (${runId})`,
+            description: "Testing cancellation lock after approval or assignment.",
+            categoryId: categoryElectricalId,
+            campusId: campusAId,
+            blockId: blockA1Id
+          });
+        const reqId = createRes.body.data.request.id;
+        createdRequestIds.push(reqId);
+
+        await prisma.maintenanceRequest.update({
+          where: { id: reqId },
+          data: {
+            status: lockedStatus,
+            ...(lockedStatus === RequestStatus.ASSIGNED
+              ? { assignedTechnicianId: tech1.id }
+              : {})
+          }
+        });
+
+        const cancelRes = await request(app)
+          .post(`/api/v1/requests/${reqId}/cancel`)
+          .set("Authorization", `Bearer ${studentA.token}`)
+          .send({ confirmed: true });
+
+        expect(cancelRes.status).toBe(409);
+        expect(cancelRes.body.error.code).toBe("CANCELLATION_LOCKED");
+
+        const unchanged = await prisma.maintenanceRequest.findUnique({
+          where: { id: reqId },
+          select: { status: true }
+        });
+        expect(unchanged?.status).toBe(lockedStatus);
+      }
+
+      // 2. Durable lock: prior approval history blocks cancel even if status is reverted to UNDER_REVIEW
+      const durableApprovalCreate = await request(app)
+        .post("/api/v1/requests")
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({
+          title: `Durable approval lock test (${runId})`,
+          description: "Testing durable approval history lock against status rollback.",
+          categoryId: categoryElectricalId,
+          campusId: campusAId,
+          blockId: blockA1Id
+        });
+      const approvalReqId = durableApprovalCreate.body.data.request.id;
+      createdRequestIds.push(approvalReqId);
+
+      await request(app)
+        .post(`/api/v1/requests/${approvalReqId}/review`)
+        .set("Authorization", `Bearer ${adminActor.token}`)
+        .send({});
+      await request(app)
+        .post(`/api/v1/requests/${approvalReqId}/approve`)
+        .set("Authorization", `Bearer ${adminActor.token}`)
+        .send({});
+      await prisma.maintenanceRequest.update({
+        where: { id: approvalReqId },
+        data: { status: RequestStatus.UNDER_REVIEW }
+      });
+
+      const cancelAfterApprovalRollback = await request(app)
+        .post(`/api/v1/requests/${approvalReqId}/cancel`)
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({ confirmed: true });
+      expect(cancelAfterApprovalRollback.status).toBe(409);
+      expect(cancelAfterApprovalRollback.body.error.code).toBe("CANCELLATION_LOCKED");
+
+      // 3. Durable lock: prior assignment history blocks cancel even if technician is unassigned and status reverted
+      const durableAssignCreate = await request(app)
+        .post("/api/v1/requests")
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({
+          title: `Durable assignment lock test (${runId})`,
+          description: "Testing durable assignment history lock after unassignment.",
+          categoryId: categoryElectricalId,
+          campusId: campusAId,
+          blockId: blockA1Id
+        });
+      const assignReqId = durableAssignCreate.body.data.request.id;
+      createdRequestIds.push(assignReqId);
+
+      await prisma.assignmentHistory.create({
+        data: {
+          requestId: assignReqId,
+          actorUserId: adminActor.id,
+          previousTechnicianId: null,
+          newTechnicianId: tech1.id
+        }
+      });
+
+      const cancelAfterAssignmentRemoved = await request(app)
+        .post(`/api/v1/requests/${assignReqId}/cancel`)
+        .set("Authorization", `Bearer ${studentA.token}`)
+        .send({ confirmed: true });
+      expect(cancelAfterAssignmentRemoved.status).toBe(409);
+      expect(cancelAfterAssignmentRemoved.body.error.code).toBe("CANCELLATION_LOCKED");
+    });
+
+    it("rejects cancellation in IN_PROGRESS, RESOLVED, CLOSED, and REJECTED with 400 INVALID_STATUS_TRANSITION", async () => {
       installMockTokenVerifier();
 
       for (const nonEligibleStatus of [
         RequestStatus.IN_PROGRESS,
         RequestStatus.RESOLVED,
         RequestStatus.CLOSED,
-        RequestStatus.REJECTED,
-        RequestStatus.CANCELLED
+        RequestStatus.REJECTED
       ]) {
         const createRes = await request(app)
           .post("/api/v1/requests")
           .set("Authorization", `Bearer ${studentA.token}`)
           .send({
             title: `Non-cancellable in ${nonEligibleStatus} (${runId})`,
-            description: "Testing cancellation rejection after work begins.",
+            description: "Testing cancellation rejection in non-cancellable states.",
             categoryId: categoryElectricalId,
             campusId: campusAId,
             blockId: blockA1Id
