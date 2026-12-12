@@ -35,8 +35,8 @@ University campuses generate a steady stream of facility issues across buildings
 
 | Perspective | Role in the System |
 | :--- | :--- |
-| 🎓 **Students & Staff** | Submit maintenance tickets with exact `Campus → Block → Floor → Room` locations, attach verified photo evidence, sign in with email/password or Google OAuth, and track ticket progress in real time. |
-| 🛡️ **Administrators** | Review incoming requests, assign priority levels (`LOW`–`URGENT`), approve or reject submissions, dispatch or reassign technicians, manage campus reference data, verify completed work, and audit system activity. |
+| 🎓 **Students & Staff** | Submit maintenance tickets with exact `Campus → Block → Floor → Room` locations, attach verified photo evidence, cancel own tickets before admin approval or technician assignment, sign in with email/password or Google OAuth, and track ticket progress in real time. |
+| 🛡️ **Administrators** | Review incoming requests, assign priority levels (`LOW`–`URGENT`), approve or reject submissions, dispatch or reassign technicians, manage campus reference data, and audit system activity. |
 | 🔧 **Technicians** | Work from a focused queue of assigned repairs with clear location details, attachments, and resolution notes—**without ever seeing the reporter's personal identity**. |
 
 ---
@@ -51,7 +51,9 @@ University campuses generate a steady stream of facility issues across buildings
 ### 🎟️ End-to-End Maintenance Request Workflow
 - Every ticket receives a concurrency-safe, human-readable number (`CF-YYYY-NNNNNN`).
 - Supports `Idempotency-Key` request deduplication to prevent accidental duplicate submissions.
-- Enforces strict state-machine transitions with role-appropriate actions at every stage.
+- Enforces strict state-machine transitions with PostgreSQL row-level locking (`SELECT ... FOR UPDATE`) and conditional updates across workflow actions (`review`, `approve`, `reject`, `priority`, `assign`, `reassign`, `start`, `resolve`, `cancel`) to prevent concurrent races and duplicate history entries.
+- **Pre-Approval Requester Cancellation & Durable Locks:** Original `STUDENT` and `STAFF` requesters may cancel their own request only from `SUBMITTED` or `UNDER_REVIEW` before any Administrator approval or Maintenance Technician assignment has ever occurred. Approval or assignment permanently locks cancellation via durable `RequestStatusHistory` and `AssignmentHistory` checks (`409 CANCELLATION_LOCKED`), while repeated cancellation attempts return a safe conflict response (`409 REQUEST_ALREADY_CANCELLED`) without duplicating history or audit records.
+- **Terminal Read-Only States:** `RESOLVED`, `REJECTED`, and `CANCELLED` are final, read-only states (post-resolution transitions are disabled; original records, ticket numbers, ownership, timestamps, attachments, and full status/assignment history are preserved).
 
 ### 🏛️ Hierarchical Campus & Category Reference Data
 - **Location Hierarchy:** Structured `Campus → Block → Floor → Room` model (seeded with `Engineering Faculty Campus` and `Main Campus`) paired with optional `additionalLocationDetails` for hallways and outdoor areas.
@@ -76,24 +78,27 @@ stateDiagram-v2
     [*] --> SUBMITTED: Student / Staff submits
     SUBMITTED --> UNDER_REVIEW: Admin reviews
     SUBMITTED --> REJECTED: Admin rejects
-    SUBMITTED --> CANCELLED: Owner cancels
+    SUBMITTED --> CANCELLED: Owner cancels (pre-approval)
 
     UNDER_REVIEW --> APPROVED: Admin approves
     UNDER_REVIEW --> REJECTED: Admin rejects
-    UNDER_REVIEW --> CANCELLED: Owner cancels
+    UNDER_REVIEW --> CANCELLED: Owner cancels (pre-approval)
 
     APPROVED --> ASSIGNED: Admin assigns technician
-    APPROVED --> CANCELLED: Owner cancels
 
     ASSIGNED --> IN_PROGRESS: Technician starts work
     ASSIGNED --> ASSIGNED: Admin reassigns
-    ASSIGNED --> CANCELLED: Owner cancels
 
     IN_PROGRESS --> RESOLVED: Technician resolves with notes
     IN_PROGRESS --> ASSIGNED: Admin reassigns
 
-    RESOLVED --> CLOSED: Admin verifies & closes
+    RESOLVED --> [*]
+    REJECTED --> [*]
+    CANCELLED --> [*]
 ```
+
+> [!NOTE]
+> `RESOLVED`, `REJECTED`, and `CANCELLED` are final, read-only states (`RESOLVED` is the final successful state with no post-resolution transition). Administrator approval or Technician assignment permanently locks requester cancellation and attachment mutations—even if status later changes or an assignment is removed.
 
 ---
 
@@ -104,10 +109,10 @@ stateDiagram-v2
 
 | Role | Onboarding | Capabilities | Privacy Boundary |
 | :--- | :--- | :--- | :--- |
-| **`STUDENT`** | Public self-registration or Google OAuth | Submit requests, upload/replace/delete eligible attachments, track progress, cancel eligible tickets | Can view and manage **only their own** submitted requests |
-| **`STAFF`** | Public self-registration | Submit requests, upload/replace/delete eligible attachments, track progress, cancel eligible tickets | Can view and manage **only their own** submitted requests |
-| **`TECHNICIAN`** | Admin-only email invitation | View assigned tickets, start work, submit resolution notes | **Strict reporter isolation:** never receives reporter ID, name, or email in any endpoint or history |
-| **`ADMIN`** | Guarded CLI bootstrap or Admin invitation | Triage, prioritize (`LOW`–`URGENT`), approve/reject, assign/reassign, verify & close, manage users & reference data, inspect audit logs | Full operational and audit visibility |
+| **`STUDENT`** | Public self-registration or Google OAuth | Submit requests, upload/replace/delete attachments and cancel own tickets (only before approval/assignment), track progress | Can view and manage **only their own** submitted requests |
+| **`STAFF`** | Public self-registration | Submit requests, upload/replace/delete attachments and cancel own tickets (only before approval/assignment), track progress | Can view and manage **only their own** submitted requests |
+| **`TECHNICIAN`** | Admin-only email invitation | View assigned tickets, start work, resolve with resolution notes | **Strict reporter isolation:** never receives reporter ID, name, or email in any endpoint or history |
+| **`ADMIN`** | Guarded CLI bootstrap or Admin invitation | Triage, prioritize (`LOW`–`URGENT`), approve/reject, assign/reassign technicians, manage users & reference data, inspect audit logs | Full operational and audit visibility |
 
 ---
 
@@ -128,10 +133,10 @@ flowchart LR
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Backend API** | Node.js, Express 5, TypeScript, Zod v4, Nodemailer |
+| **Backend API** | Node.js, Express 5, TypeScript, Zod v4, sharp, Nodemailer |
 | **Database & ORM** | PostgreSQL (Supabase), Prisma ORM v6 (transaction pooler + direct migration URL) |
 | **Identity & Auth** | Supabase Auth (Email/Password, Google OAuth sync, server-side JWT verification) |
-| **Testing & Verification** | Vitest v5, Supertest (isolated unit/contract suites, integration & E2E tests, read-only DB security audit & restore verification scripts) |
+| **Testing & Verification** | Vitest v5, Supertest (isolated contract, attachment sanitization, technician concurrency, and cancellation lock suites; integration & E2E tests; read-only DB security audit & restore verification scripts) |
 | **Frontend Client** | Decoupled React + TypeScript + Vite SPA on the `frontend` branch, integrated via [`shared/INTEGRATION_GUIDE.md`](shared/INTEGRATION_GUIDE.md) |
 
 ### Domain Modules (`backend/src/modules`)
@@ -162,7 +167,7 @@ All primary routes are versioned under `/api/v1` (with `/api/health` and `/api/a
 | **Users** | `/api/v1/users`, `/api/v1/admin/users` | Authenticated profile & admin user management (roles, account status) |
 | **Invitations** | `/api/v1/admin/invitations` | Admin-only Technician & Admin invitation lifecycle |
 | **Reference Data** | `/api/v1/{campuses,blocks,floors,rooms,categories,locations}` | Campus location hierarchy lookup, validation, and admin management (`/api/v1/admin/*`) |
-| **Maintenance Requests** | `/api/v1/requests` | Ticket CRUD, `Idempotency-Key` support, workflow transitions, assignments, history, and private attachments |
+| **Maintenance Requests** | `/api/v1/requests` | Ticket creation (`Idempotency-Key`), role-scoped listing & details, pre-approval owner cancellation (`POST /:requestId/cancel`), atomic admin/technician workflow transitions, history, and private sanitized attachments (upload, download, replace, delete) |
 | **Audit Logs** | `/api/v1/admin/audit-logs` | Admin inspection of immutable system audit events |
 
 </details>
@@ -181,7 +186,8 @@ CampuFix/
 │   │   ├── modules/             # Domain modules (auth, users, invitations, reference-data,
 │   │   │                        #   maintenance-requests, audit, email, admin)
 │   │   └── scripts/             # Guarded first-admin CLI bootstrap
-│   └── tests/                   # Isolated contract/auth tests (incl. Google OAuth sync),
+│   └── tests/                   # Isolated suites (contracts, Google OAuth sync, attachment sanitization &
+│                                #   lifecycle locks, technician concurrency, pre-approval cancellation),
 │                                #   integration tests, and E2E verification suites
 ├── shared/                      # Cross-stack API & database contracts
 │   ├── API_CONTRACT.md          # REST API specification (/api/v1)
