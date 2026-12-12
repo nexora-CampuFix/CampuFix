@@ -352,11 +352,13 @@ Returns `200 { data: { requests: RoleSpecificMaintenanceRequestDto[] }, meta: { 
 Authenticated. Enforces ownership (`STUDENT / STAFF`), assignment (`TECHNICIAN`), or full access (`ADMIN`). Returns `200 { data: { request: RoleSpecificMaintenanceRequestDto } }`, `403 FORBIDDEN`, or `404 REQUEST_NOT_FOUND`.
 
 ### POST /api/v1/requests/:requestId/cancel
-Authenticated `STUDENT / STAFF` request owner only (`403 FORBIDDEN` for non-owners, `TECHNICIAN`, or `ADMIN`). Optional body: `{ "note"?: string | null }`.
-- Eligible only before technician work begins (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`).
-- Rejects cancellation when status is `IN_PROGRESS`, `RESOLVED`, `CLOSED`, `REJECTED`, or `CANCELLED` with `400 INVALID_STATUS_TRANSITION`.
-- Atomically updates request status to `CANCELLED`, appends a `RequestStatusHistory` record (`previousStatus -> CANCELLED`), and records a `REQUEST_CANCELLED` audit log.
-- Returns `200 { data: { request: StudentMaintenanceRequestDto } }`.
+Authenticated `STUDENT` or `STAFF` request owner only (`401 UNAUTHORIZED` if unauthenticated, `403 FORBIDDEN` for non-owners, `TECHNICIAN`, or `ADMIN`). Optional body: `{ "note"?: string | null, "confirmed"?: true }` (explicitly passing `"confirmed": false` is rejected with `400 VALIDATION_ERROR`).
+- Eligible **only** from `SUBMITTED` or `UNDER_REVIEW` to `CANCELLED`, strictly before any Administrator approval or Maintenance Technician assignment has ever occurred.
+- Permanently locked once Administrator approval or Maintenance Technician assignment has ever occurred (enforced atomically via row-level locking plus durable `RequestStatusHistory` and `AssignmentHistory` checks, even if status later changes or assignment is removed): rejected with `409 CANCELLATION_LOCKED`.
+- Repeated cancellation attempts on an already `CANCELLED` request are rejected safely with `409 REQUEST_ALREADY_CANCELLED` without creating duplicate history or audit entries.
+- Rejects cancellation of `IN_PROGRESS`, `RESOLVED`, `CLOSED`, or `REJECTED` requests with `400 INVALID_STATUS_TRANSITION`.
+- Atomically updates only the request status to `CANCELLED` (preserving internal UUID, `requestNumber`, owner, original `createdAt`, and prior history), appends a `RequestStatusHistory` record (`previousStatus -> CANCELLED`), and records a `REQUEST_CANCELLED` audit log.
+- Returns `200 { data: { request: StudentMaintenanceRequestDto, message: string } }`.
 
 ## Administrative Workflow (Implemented in P08)
 

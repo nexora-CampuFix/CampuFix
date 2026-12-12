@@ -662,7 +662,7 @@ paths:
 
   /requests/{requestId}/cancel:
     post:
-      summary: Cancel an eligible request owned by the authenticated STUDENT_STAFF user (before work starts)
+      summary: Cancel an eligible request owned by the authenticated STUDENT or STAFF requester (before approval and technician assignment)
       parameters:
         - name: requestId
           in: path
@@ -681,15 +681,21 @@ paths:
                   type: string
                   maxLength: 500
                   nullable: true
+                confirmed:
+                  type: boolean
+                  enum: [true]
+                  description: Optional explicit confirmation flag; false is rejected with 400 VALIDATION_ERROR.
       responses:
         "200":
           description: Request cancelled
         "400":
-          description: INVALID_STATUS_TRANSITION (not in an eligible pre-work state)
+          description: VALIDATION_ERROR or INVALID_STATUS_TRANSITION (IN_PROGRESS, RESOLVED, CLOSED, REJECTED)
         "403":
           description: Forbidden
         "404":
           description: Request not found
+        "409":
+          description: CANCELLATION_LOCKED (after approval or technician assignment), REQUEST_ALREADY_CANCELLED, or CONCURRENT_MODIFICATION
 
   /requests/{requestId}/review:
     post:

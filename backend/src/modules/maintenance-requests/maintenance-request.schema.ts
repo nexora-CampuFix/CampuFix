@@ -108,7 +108,15 @@ export const cancelMaintenanceRequestSchema = z
           .nullable()
       )
       .optional()
-      .transform((val) => (val && val.length > 0 ? val : null))
+      .transform((val) => (val && val.length > 0 ? val : null)),
+    confirmed: z
+      .boolean({
+        error: "confirmed must be a boolean"
+      })
+      .refine((val) => val === true, {
+        message: "Explicit confirmation is required to cancel a maintenance request"
+      })
+      .optional()
   })
   .optional()
   .default({ note: null });

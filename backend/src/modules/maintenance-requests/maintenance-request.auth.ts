@@ -33,6 +33,22 @@ export function assertCanCreateRequest(actor: UserProfile): void {
 }
 
 /**
+ * Enforces that only an active STUDENT or STAFF user can invoke requester cancellation.
+ * Checked before loading any request so non-requester roles cannot probe request identifiers.
+ */
+export function assertCanCancelRequest(actor: UserProfile): void {
+  assertActiveActor(actor);
+
+  if (!isRequesterRole(actor.role)) {
+    throw new AppError(
+      "Only the original student or staff requester can cancel a maintenance request",
+      403,
+      "FORBIDDEN"
+    );
+  }
+}
+
+/**
  * Enforces that only an active ADMIN user can perform administrative workflow actions
  * (review, approve, reject, set priority, assign, reassign, close).
  */
