@@ -1,10 +1,12 @@
-import { promises as fs } from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
 import { Prisma, RequestStatus, UserProfile, UserRole } from "@prisma/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 import { z } from "zod";
+import { env } from "../../config/env.js";
 import { prisma } from "../../config/prisma.js";
+import { getSupabaseAdminClient } from "../../config/supabase.js";
 import { AppError } from "../../middleware/errorHandler.js";
 import {
   assertRequestOwnership,
@@ -20,6 +22,17 @@ export const ALLOWED_IMAGE_MIME_TYPES = new Set([
   "image/png",
   "image/webp"
 ]);
+
+const CANONICAL_ALLOWED_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp"
+];
+
+const ATTACHMENT_TX_OPTIONS = {
+  maxWait: 15000,
+  timeout: 60000
+} as const;
 
 export const REQUESTER_ATTACHMENT_MUTABLE_STATUSES: ReadonlySet<RequestStatus> =
   new Set([RequestStatus.SUBMITTED, RequestStatus.UNDER_REVIEW]);
@@ -54,43 +67,169 @@ export interface AttachmentDto {
 }
 
 export interface AttachmentStorage {
-  save(storageKey: string, buffer: Buffer): Promise<void>;
+  save(storageKey: string, buffer: Buffer, contentType?: string): Promise<void>;
   read(storageKey: string): Promise<Buffer>;
   delete(storageKey: string): Promise<void>;
 }
 
-const DEFAULT_STORAGE_DIR = path.resolve(process.cwd(), "storage", "attachments");
+function inferMimeTypeFromKey(storageKey: string): string {
+  const ext = path.extname(storageKey).toLowerCase();
+  if (ext === ".png") return "image/png";
+  if (ext === ".webp") return "image/webp";
+  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+  return "application/octet-stream";
+}
 
-export const localPrivateAttachmentStorage: AttachmentStorage = {
-  async save(storageKey: string, buffer: Buffer): Promise<void> {
-    await fs.mkdir(DEFAULT_STORAGE_DIR, { recursive: true });
-    const targetPath = path.join(DEFAULT_STORAGE_DIR, path.basename(storageKey));
-    await fs.writeFile(targetPath, buffer);
-  },
-  async read(storageKey: string): Promise<Buffer> {
-    const targetPath = path.join(DEFAULT_STORAGE_DIR, path.basename(storageKey));
-    return fs.readFile(targetPath);
-  },
-  async delete(storageKey: string): Promise<void> {
-    const targetPath = path.join(DEFAULT_STORAGE_DIR, path.basename(storageKey));
-    try {
-      await fs.unlink(targetPath);
-    } catch (err: unknown) {
-      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
+interface StorageErrorLike {
+  message?: string | undefined;
+  statusCode?: string | number | undefined;
+  status?: number | undefined;
+}
+
+function isBucketNotFoundError(error: StorageErrorLike): boolean {
+  const status = error.status ?? (error.statusCode ? Number(error.statusCode) : undefined);
+  return status === 404 || /not found/i.test(error.message ?? "");
+}
+
+function isBucketAlreadyExistsError(error: StorageErrorLike): boolean {
+  const status = error.status ?? (error.statusCode ? Number(error.statusCode) : undefined);
+  return status === 409 || /already exists/i.test(error.message ?? "");
+}
+
+export interface SupabaseAttachmentStorageOptions {
+  bucketName?: string;
+  getClient?: () => SupabaseClient;
+}
+
+/**
+ * Private Supabase Storage adapter backed by a non-public bucket (`public: false`).
+ * Lazily verifies (or auto-provisions) the private bucket with matching size and MIME limits,
+ * rejects misconfigured public buckets, and never emits public URLs.
+ */
+export function createSupabaseAttachmentStorage(
+  options: SupabaseAttachmentStorageOptions = {}
+): AttachmentStorage {
+  const getBucketName = (): string =>
+    options.bucketName?.trim() || env.SUPABASE_STORAGE_BUCKET;
+  const getClient = options.getClient ?? getSupabaseAdminClient;
+
+  let bucketReadyPromise: Promise<void> | null = null;
+
+  async function ensurePrivateBucket(): Promise<void> {
+    if (!bucketReadyPromise) {
+      bucketReadyPromise = (async () => {
+        const client = getClient();
+        const bucket = getBucketName();
+
+        const { data: existing, error: getError } = await client.storage.getBucket(bucket);
+        if (!getError && existing) {
+          if (existing.public) {
+            throw new Error(
+              `Supabase storage bucket "${bucket}" must be private (public=false)`
+            );
+          }
+          return;
+        }
+
+        if (getError && !isBucketNotFoundError(getError)) {
+          throw new Error(
+            `Failed to verify Supabase storage bucket "${bucket}": ${getError.message}`
+          );
+        }
+
+        const { error: createError } = await client.storage.createBucket(bucket, {
+          public: false,
+          fileSizeLimit: MAX_ATTACHMENT_SIZE_BYTES,
+          allowedMimeTypes: CANONICAL_ALLOWED_MIME_TYPES
+        });
+
+        if (createError) {
+          if (isBucketAlreadyExistsError(createError)) {
+            const { data: rechecked, error: recheckError } =
+              await client.storage.getBucket(bucket);
+            if (recheckError || !rechecked) {
+              throw new Error(
+                `Failed to verify Supabase storage bucket "${bucket}": ${recheckError?.message ?? "Bucket unavailable"}`
+              );
+            }
+            if (rechecked.public) {
+              throw new Error(
+                `Supabase storage bucket "${bucket}" must be private (public=false)`
+              );
+            }
+            return;
+          }
+
+          throw new Error(
+            `Failed to create private Supabase storage bucket "${bucket}": ${createError.message}`
+          );
+        }
+      })().catch((err) => {
+        bucketReadyPromise = null;
         throw err;
+      });
+    }
+
+    return bucketReadyPromise;
+  }
+
+  return {
+    async save(storageKey: string, buffer: Buffer, contentType?: string): Promise<void> {
+      await ensurePrivateBucket();
+      const client = getClient();
+      const bucket = getBucketName();
+      const safeKey = path.basename(storageKey);
+
+      const { error } = await client.storage.from(bucket).upload(safeKey, buffer, {
+        contentType: contentType ?? inferMimeTypeFromKey(safeKey),
+        upsert: false,
+        cacheControl: "private, no-store"
+      });
+
+      if (error) {
+        throw new Error(`Supabase storage upload failed: ${error.message}`);
+      }
+    },
+
+    async read(storageKey: string): Promise<Buffer> {
+      const client = getClient();
+      const bucket = getBucketName();
+      const safeKey = path.basename(storageKey);
+
+      const { data, error } = await client.storage.from(bucket).download(safeKey);
+      if (error || !data) {
+        throw new Error(
+          `Supabase storage download failed: ${error?.message ?? "Empty response"}`
+        );
+      }
+
+      return Buffer.from(await data.arrayBuffer());
+    },
+
+    async delete(storageKey: string): Promise<void> {
+      const client = getClient();
+      const bucket = getBucketName();
+      const safeKey = path.basename(storageKey);
+
+      const { error } = await client.storage.from(bucket).remove([safeKey]);
+      if (error) {
+        throw new Error(`Supabase storage delete failed: ${error.message}`);
       }
     }
-  }
-};
+  };
+}
 
-let activeAttachmentStorage: AttachmentStorage = localPrivateAttachmentStorage;
+export const supabasePrivateAttachmentStorage: AttachmentStorage =
+  createSupabaseAttachmentStorage();
+
+let activeAttachmentStorage: AttachmentStorage = supabasePrivateAttachmentStorage;
 
 export function setAttachmentStorage(storage: AttachmentStorage): void {
   activeAttachmentStorage = storage;
 }
 
 export function resetAttachmentStorage(): void {
-  activeAttachmentStorage = localPrivateAttachmentStorage;
+  activeAttachmentStorage = supabasePrivateAttachmentStorage;
 }
 
 type VerifiedImageMime = "image/jpeg" | "image/png" | "image/webp";
@@ -404,7 +543,7 @@ export async function uploadRequestAttachments(
       }
 
       for (const item of prepared) {
-        await activeAttachmentStorage.save(item.storageKey, item.buffer);
+        await activeAttachmentStorage.save(item.storageKey, item.buffer, item.mimeType);
         writtenKeys.push(item.storageKey);
       }
 
@@ -431,7 +570,7 @@ export async function uploadRequestAttachments(
       }
 
       return rows;
-    });
+    }, ATTACHMENT_TX_OPTIONS);
 
     return created.map((row) => toAttachmentDto(requestId, row));
   } catch (err) {
@@ -497,7 +636,11 @@ export async function replaceRequestAttachment(
         throw new AppError("Attachment not found", 404, "ATTACHMENT_NOT_FOUND");
       }
 
-      await activeAttachmentStorage.save(prepared.storageKey, prepared.buffer);
+      await activeAttachmentStorage.save(
+        prepared.storageKey,
+        prepared.buffer,
+        prepared.mimeType
+      );
       newFileWritten = true;
       oldStorageKeyToDelete = existing.storageKey;
 
@@ -518,7 +661,7 @@ export async function replaceRequestAttachment(
           createdAt: true
         }
       });
-    });
+    }, ATTACHMENT_TX_OPTIONS);
 
     if (oldStorageKeyToDelete) {
       await activeAttachmentStorage.delete(oldStorageKeyToDelete).catch(() => undefined);
@@ -625,5 +768,5 @@ export async function deleteRequestAttachment(
         "ATTACHMENT_DELETE_FAILED"
       );
     }
-  });
+  }, ATTACHMENT_TX_OPTIONS);
 }

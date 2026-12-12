@@ -324,13 +324,16 @@ Body:
 - Returns `201 { data: { request: StudentMaintenanceRequestDto } }`.
 
 ### POST /api/v1/requests/:requestId/attachments
-Authenticated request owner (`STUDENT` or `STAFF`) only. Uploads 1–5 verified images (`JPG`, `JPEG`, `PNG`, `WEBP`, ≤ 5 MB each, max 5 attachments per request) via `{ files: [{ fileName, mimeType, contentBase64 }] }`. Validates magic bytes (`400 INVALID_ATTACHMENT_CONTENT`), size (`400 ATTACHMENT_TOO_LARGE`), and total count (`400 ATTACHMENT_LIMIT_EXCEEDED`), with atomic cleanup on storage failure. Returns `201 { data: { attachments: AttachmentDto[] } }`.
+Authenticated request owner (`STUDENT` or `STAFF`) only (while status is `SUBMITTED` or `UNDER_REVIEW` and before any approval or technician assignment). Uploads 1–5 verified images (`JPG`, `JPEG`, `PNG`, `WEBP`, ≤ 5 MB each, max 5 attachments per request) via `{ files: [{ fileName, mimeType, contentBase64 }] }`. Validates magic bytes, decodes/re-encodes and strips EXIF metadata via `sharp` (`400 INVALID_ATTACHMENT_CONTENT`), size (`400 ATTACHMENT_TOO_LARGE`), and total count (`400 ATTACHMENT_LIMIT_EXCEEDED`), stores objects in the private Supabase Storage bucket (`SUPABASE_STORAGE_BUCKET`, default `request-attachments`, `public: false`), and performs atomic cleanup on storage failure. Returns `201 { data: { attachments: AttachmentDto[] } }`.
+
+### PUT /api/v1/requests/:requestId/attachments/:attachmentId
+Authenticated request owner (`STUDENT` or `STAFF`) only (while eligible before approval/assignment). Replaces an existing attachment with a newly validated/sanitized image in private Supabase Storage, preserving the existing file on validation or DB failure. Returns `200 { data: { attachment: AttachmentDto } }`.
 
 ### GET /api/v1/requests/:requestId/attachments/:attachmentId
-Authenticated. Enforces request read access (`STUDENT`/`STAFF` owner, assigned `TECHNICIAN`, or `ADMIN`). Streams the private attachment with `X-Content-Type-Options: nosniff`.
+Authenticated. Enforces request read access (`STUDENT`/`STAFF` owner, assigned `TECHNICIAN`, or `ADMIN`). Downloads the object from private Supabase Storage and streams it with `X-Content-Type-Options: nosniff` (never exposes public bucket URLs).
 
 ### DELETE /api/v1/requests/:requestId/attachments/:attachmentId
-Authenticated owner or `ADMIN`. Deletes the attachment record and stored file.
+Authenticated owner (while eligible) or `ADMIN`. Deletes the attachment record and stored object from private Supabase Storage.
 
 ### GET /api/v1/requests
 Authenticated. Supports query parameters:

@@ -18,6 +18,7 @@ const envSchema = z
     SUPABASE_PUBLISHABLE_KEY: z.string().optional(),
     SUPABASE_ANON_KEY: z.string().optional(),
     SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+    SUPABASE_STORAGE_BUCKET: z.string().trim().min(1).default("request-attachments"),
     ADMIN_SEED_SECRET: z.string().optional(),
     ADMIN_SEED_EMAIL: z.string().optional(),
     ADMIN_SEED_PASSWORD: z.string().optional(),
