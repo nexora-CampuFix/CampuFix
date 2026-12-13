@@ -7,7 +7,9 @@
 *A full-stack campus facility maintenance platform for structured issue reporting, role-based triage & technician dispatch, and privacy-preserving repair tracking.*
 
 <p>
-  <img src="https://img.shields.io/badge/Node.js-20+-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" />
+  <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 19" />
+  <img src="https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
+  <img src="https://img.shields.io/badge/Node.js-22+-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js" />
   <img src="https://img.shields.io/badge/TypeScript-5+-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Express-5.3-000000?style=flat-square&logo=express&logoColor=white" alt="Express 5" />
   <img src="https://img.shields.io/badge/Prisma-6.19-2D3748?style=flat-square&logo=prisma&logoColor=white" alt="Prisma 6" />
@@ -21,6 +23,7 @@
   <a href="#-request-lifecycle">Lifecycle</a> •
   <a href="#-roles--privacy-boundaries">Roles &amp; Privacy</a> •
   <a href="#-architecture">Architecture</a> •
+  <a href="#-getting-started">Getting Started</a> •
   <a href="#-api-surface">API Surface</a> •
   <a href="#-documentation">Documentation</a>
 </p>
@@ -46,7 +49,7 @@ University campuses generate a steady stream of facility issues across buildings
 ### 🔐 Identity, Authentication & Google OAuth Sync
 - **Supabase Auth + Database Profiles:** Authenticates requests via Supabase JWTs and resolves authorization strictly from PostgreSQL (`user_profiles`), never trusting client-editable JWT metadata.
 - **Google OAuth Sync:** Dedicated `POST /api/v1/auth/google-sync` endpoint (with `/api/auth/google-sync` alias) verifies OAuth access tokens via the Supabase Admin client and safely upserts `UserProfile` records—provisioning new accounts as `STUDENT`, preserving existing roles, rejecting suspended accounts, and blocking silent identity relinking on email conflicts.
-- **Enumeration-Safe Recovery & Controlled Onboarding:** Password recovery (`POST /api/v1/auth/forgot-password`) returns uniform responses and routes recovery links to `${APP_BASE_URL}/reset-password`. Technicians and Administrators are onboarded exclusively via admin-issued expiring email invitations or the guarded first-admin CLI bootstrap.
+- **Enumeration-Safe Recovery & Controlled Onboarding:** Signup verification links route to `${APP_BASE_URL}/verify-email` and password recovery (`POST /api/v1/auth/forgot-password`) returns uniform responses routing recovery links to `${APP_BASE_URL}/reset-password`. Technicians and Administrators are onboarded exclusively via admin-issued expiring email invitations or the guarded first-admin CLI bootstrap.
 
 ### 🎟️ End-to-End Maintenance Request Workflow
 - Every ticket receives a concurrency-safe, human-readable number (`CF-YYYY-NNNNNN`).
@@ -118,7 +121,7 @@ stateDiagram-v2
 
 ## 🏗️ Architecture
 
-CampuFix is structured as a **modular monolith** REST API (`backend/`) paired with a decoupled frontend client (developed on its dedicated `frontend` branch and integrated through the contracts in `shared/`).
+CampuFix is structured as a **modular monolith** REST API (`backend/`) paired with a React + TypeScript + Vite single-page application (`frontend/`), integrated through the contracts in `shared/`.
 
 ```mermaid
 flowchart LR
@@ -133,11 +136,11 @@ flowchart LR
 
 | Layer | Technologies |
 | :--- | :--- |
+| **Frontend Client** | React 19, TypeScript, Vite, React Router, Supabase JS client ([`frontend/README.md`](frontend/README.md)) |
 | **Backend API** | Node.js, Express 5, TypeScript, Zod v4, sharp, Nodemailer |
 | **Database & ORM** | PostgreSQL (Supabase), Prisma ORM v6 (transaction pooler + direct migration URL) |
 | **Identity & Auth** | Supabase Auth (Email/Password, Google OAuth sync, server-side JWT verification) |
-| **Testing & Verification** | Vitest v5, Supertest (isolated contract, attachment sanitization, technician concurrency, and cancellation lock suites; integration & E2E tests; read-only DB security audit & restore verification scripts) |
-| **Frontend Client** | Decoupled React + TypeScript + Vite SPA on the `frontend` branch, integrated via [`shared/INTEGRATION_GUIDE.md`](shared/INTEGRATION_GUIDE.md) |
+| **Testing & Verification** | Vitest v5, Supertest (isolated contract, attachment sanitization, technician concurrency, and cancellation lock suites; integration & E2E tests; read-only DB security audit & restore verification scripts), ESLint |
 
 ### Domain Modules (`backend/src/modules`)
 
@@ -150,6 +153,57 @@ flowchart LR
 | `maintenance-requests` | Ticket creation, idempotency, workflow state transitions, technician assignment, history, and private photo attachments |
 | `audit` | Immutable administrative audit trail with secret redaction |
 | `email` | SMTP delivery for account lifecycle and invitation emails |
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- **Node.js `22.12` or newer** (or another supported Node.js LTS release meeting Vite's minimum of `20.19` or `22.12`).
+- **npm `9` or newer** (using the npm bundled with your Node.js installation is recommended).
+- **Git**
+
+### 1. Configure Environment Variables
+
+- **Backend:** Copy [`backend/.env.example`](backend/.env.example) to `backend/.env` and fill in your Supabase, PostgreSQL, and SMTP values.
+- **Frontend:** Copy [`frontend/.env.example`](frontend/.env.example) to `frontend/.env`:
+
+```bash
+# Windows
+copy frontend\.env.example frontend\.env
+
+# macOS / Linux
+cp frontend/.env.example frontend/.env
+```
+
+Set the Supabase project URL and browser-safe anon/publishable key in `frontend/.env`. Never place a Supabase service-role key, private key, or other server secret in the frontend. For local development, `VITE_API_BASE_URL` defaults to `http://localhost:5000` (used by the Vite `/api` proxy); for a deployed frontend, set it to the deployed backend base URL without an `/api` suffix.
+
+> [!CAUTION]
+> **Keep `.env` files private.** Root `.gitignore` excludes `.env` and `.env.*` while allowing `.env.example` to be committed. Frontend `VITE_` variables are embedded in the browser bundle, so only public configuration and publishable keys belong there.
+
+### 2. Install Dependencies
+
+Install frontend and backend dependencies from the repository root:
+
+```bash
+npm --prefix frontend ci
+npm --prefix backend install
+```
+
+### 3. Run Locally
+
+Run the backend and frontend in separate terminals from the repository root:
+
+| Command | What it does |
+| :--- | :--- |
+| `npm --prefix backend run dev` | Starts the Express 5 API in watch mode (default `http://localhost:5000`). |
+| `npm --prefix backend run typecheck` | Type-checks the backend TypeScript source. |
+| `npm --prefix backend test` | Runs the Vitest backend test suites. |
+| `npm --prefix frontend run dev` | Starts Vite's development server with hot reload (default `http://localhost:5173`) and proxies `/api` to `VITE_API_BASE_URL`. |
+| `npm --prefix frontend run lint` | Checks frontend source with ESLint. |
+| `npm --prefix frontend run build` | Runs the TypeScript project build (`tsc -b`) and builds optimized assets into `frontend/dist/`. |
+| `npm --prefix frontend run preview` | Serves the built frontend locally for a production-build check (default `http://localhost:4173`). |
 
 ---
 
@@ -189,6 +243,12 @@ CampuFix/
 │   └── tests/                   # Isolated suites (contracts, Google OAuth sync, attachment sanitization &
 │                                #   lifecycle locks, technician concurrency, pre-approval cancellation),
 │                                #   integration tests, and E2E verification suites
+├── frontend/                    # React 19 + TypeScript + Vite single-page application
+│   ├── public/                  # Static assets (logos, favicon)
+│   └── src/
+│       ├── components/          # Shared layout, routing guards, navigation, and UI primitives
+│       ├── features/            # Auth, dashboard, home, profile, and maintenance request workflows
+│       └── lib/                 # API client, Supabase client, health check, and localization context
 ├── shared/                      # Cross-stack API & database contracts
 │   ├── API_CONTRACT.md          # REST API specification (/api/v1)
 │   ├── DATABASE_OVERVIEW.md     # Core entities, relationships, and privacy rules
@@ -205,6 +265,7 @@ CampuFix/
 
 | Document | Description |
 | :--- | :--- |
+| [**Frontend README**](frontend/README.md) | Frontend environment setup, architecture, scripts, and troubleshooting |
 | [**API Contract**](shared/API_CONTRACT.md) · [**OpenAPI Spec**](shared/openapi.yaml) | Complete REST endpoint specification, request/response schemas, and error codes |
 | [**Database Overview**](shared/DATABASE_OVERVIEW.md) | Core entities, relational constraints, and privacy boundaries |
 | [**Frontend–Backend Integration Guide**](shared/INTEGRATION_GUIDE.md) | Auth token flow, client architecture, and DTO expectations |

@@ -133,7 +133,7 @@ See IMPLEMENTATION_STATUS.md (P04) for the current SMTP status and limits. Invit
 Set in backend/.env (never commit): SMTP_HOST=smtp.gmail.com, SMTP_PORT=465 (SSL), SMTP_USER=<gmail address>, SMTP_PASSWORD=<16-char Google app password; requires 2-Step Verification>, SMTP_FROM="CampuFix <gmail address>". The variable is named SMTP_PASSWORD (not SMTP_PASS). Gmail caps free accounts at roughly 500 emails/day. Tests send real mail only in the 1b. Real SMTP delivery test (to SMTP_USER); all other tests use a stub transport.
 
 ### Supabase redirect URLs (required for email links)
-Supabase email links (signup confirmation, password reset) redirect to the project's **Site URL**, which defaults to http://localhost:3000 and shows an error page. In the Supabase dashboard under Authentication > URL Configuration set **Site URL** to the frontend URL (http://localhost:5173 in development) and add http://localhost:5173/** to **Redirect URLs**. The backend passes APP_BASE_URL as emailRedirectTo on signup and ${APP_BASE_URL}/reset-password for recovery; both must be allow-listed.
+Supabase email links (signup confirmation, password reset) redirect to the project's **Site URL**, which defaults to http://localhost:3000 and shows an error page. In the Supabase dashboard under Authentication > URL Configuration set **Site URL** to the frontend URL (http://localhost:5173 in development) and add http://localhost:5173/** to **Redirect URLs**. The backend passes `${APP_BASE_URL}/verify-email` as emailRedirectTo on signup and `${APP_BASE_URL}/reset-password` for recovery; both must be allow-listed.
 
 ---
 

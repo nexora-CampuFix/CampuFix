@@ -1,101 +1,47 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useAuth } from "../auth/AuthContext";
-import {
-  getCurrentProfile,
-  updateCurrentProfile,
-  type UserProfile,
-} from "./profileApi";
-
-function formatRole(role: string): string {
-  return role
-    .toLowerCase()
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
+import { Button } from "../../components/ui/Button";
+import { TextInput } from "../../components/ui/TextInput";
+import { useLanguage } from "../../lib/LanguageContext";
 
 function ProfilePage() {
-  const { session } = useAuth();
-  const accessToken = session?.access_token;
-  const [profileResult, setProfileResult] = useState<{
-    accessToken: string;
-    profile?: UserProfile;
-    error?: string;
-  } | null>(null);
-  const [displayName, setDisplayName] = useState("");
+  const { profile, profileLoading, profileError, updateProfile } = useAuth();
+  const { t } = useLanguage();
+  const [displayName, setDisplayName] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [nameError, setNameError] = useState("");
   const [success, setSuccess] = useState("");
 
-  useEffect(() => {
-    if (!accessToken) {
-      return;
-    }
-
-    let active = true;
-    getCurrentProfile(accessToken)
-      .then((currentProfile) => {
-        if (active) {
-          setProfileResult({ accessToken, profile: currentProfile });
-          setDisplayName(currentProfile.displayName);
-        }
-      })
-      .catch((requestError: unknown) => {
-        if (active) {
-          setProfileResult({
-            accessToken,
-            error:
-              requestError instanceof TypeError
-                ? "We couldn't connect to the profile service. Please try again."
-                : requestError instanceof Error
-                  ? requestError.message
-                  : "We couldn't load your profile. Please try again.",
-          });
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [accessToken]);
-
-  const currentProfileResult =
-    profileResult?.accessToken === accessToken ? profileResult : null;
-  const profile = currentProfileResult?.profile ?? null;
-  const loading = Boolean(accessToken && !currentProfileResult);
-  const loadError = currentProfileResult?.error;
+  const shownDisplayName = displayName ?? profile?.displayName ?? "";
+  const roleLabel = profile
+    ? t(profile.role === "STUDENT" ? "role.student" : profile.role === "STAFF" ? "role.staff" : profile.role === "ADMIN" ? "role.admin" : "role.technician")
+    : "";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaveError("");
     setSuccess("");
 
-    const trimmedName = displayName.trim();
+    const trimmedName = shownDisplayName.trim();
     if (trimmedName.length < 2 || trimmedName.length > 100) {
-      setNameError("Display name must be between 2 and 100 characters.");
+      setNameError(t("profile.nameError"));
       return;
     }
     setNameError("");
 
-    if (!accessToken) {
-      setSaveError("Your session has expired. Please sign in again.");
-      return;
-    }
-
     setSaving(true);
     try {
-      const updatedProfile = await updateCurrentProfile(accessToken, trimmedName);
-      setProfileResult({ accessToken, profile: updatedProfile });
+      const updatedProfile = await updateProfile(trimmedName);
       setDisplayName(updatedProfile.displayName);
-      setSuccess("Your profile has been updated.");
+      setSuccess(t("profile.updated"));
     } catch (requestError) {
       setSaveError(
         requestError instanceof TypeError
-          ? "We couldn't connect to the profile service. Please try again."
+          ? t("profile.connectError")
           : requestError instanceof Error
             ? requestError.message
-            : "We couldn't update your profile. Please try again.",
+            : t("profile.updateError"),
       );
     } finally {
       setSaving(false);
@@ -103,63 +49,59 @@ function ProfilePage() {
   }
 
   return (
-    <main className="page-main">
+    <div className="page-main">
       <section className="profile-panel" aria-labelledby="profile-title">
-        <h1 id="profile-title">Your profile</h1>
-        {loading ? (
-          <p className="backend-status" role="status">Loading your profile...</p>
-        ) : !accessToken ? (
-          <p className="form-error" role="alert">Your session has expired. Please sign in again.</p>
-        ) : loadError ? (
-          <p className="form-error" role="alert">{loadError}</p>
+        <h1 id="profile-title">{t("profile.title")}</h1>
+        {profileLoading ? (
+          <p className="backend-status" role="status">{t("profile.loading")}</p>
+        ) : profileError ? (
+          <p className="form-error" role="alert">{profileError}</p>
         ) : profile ? (
           <>
-            <dl className="profile-details">
+            <dl className="profile-details sm:grid sm:grid-cols-2 sm:gap-4">
               <div>
-                <dt>Email</dt>
+                <dt>{t("profile.email")}</dt>
                 <dd>{profile.email}</dd>
               </div>
               <div>
-                <dt>Role</dt>
-                <dd>{formatRole(profile.role)}</dd>
+                <dt>{t("profile.role")}</dt>
+                <dd>{roleLabel}</dd>
               </div>
             </dl>
             <form onSubmit={handleSubmit} noValidate>
-              <div className="form-field">
-                <label htmlFor="profile-display-name">Display name</label>
-                <input
-                  id="profile-display-name"
-                  name="displayName"
-                  type="text"
-                  autoComplete="name"
-                  value={displayName}
-                  onChange={(event) => {
-                    setDisplayName(event.target.value);
-                    setNameError("");
-                    setSuccess("");
-                  }}
-                  minLength={2}
-                  maxLength={100}
-                  required
-                  aria-invalid={Boolean(nameError)}
-                  aria-describedby={nameError ? "profile-name-error" : undefined}
-                />
-                {nameError && (
-                  <span className="field-error" id="profile-name-error">
-                    {nameError}
-                  </span>
-                )}
-              </div>
+              <TextInput
+                id="profile-display-name"
+                label={t("profile.displayName")}
+                className="focus-visible:ring-2 focus-visible:ring-campu-blue"
+                name="displayName"
+                type="text"
+                autoComplete="name"
+                value={shownDisplayName}
+                onChange={(event) => {
+                  setDisplayName(event.target.value);
+                  setNameError("");
+                  setSuccess("");
+                }}
+                minLength={2}
+                maxLength={100}
+                required
+                error={nameError || undefined}
+              />
               {saveError && <p className="form-error" role="alert">{saveError}</p>}
               {success && <p className="form-success" role="status">{success}</p>}
-              <button className="sign-in-button" type="submit" disabled={saving}>
-                {saving ? "Saving..." : "Save changes"}
-              </button>
+              <Button
+                variant="primary"
+                type="submit"
+                loading={saving}
+                loadingLabel={t("profile.saving")}
+              >
+                {saving ? t("profile.saving") : t("profile.saveChanges")}
+              </Button>
             </form>
           </>
         ) : null}
       </section>
-    </main>
+    </div>
   );
 }
 
