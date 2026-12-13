@@ -912,7 +912,7 @@ describe("Requester Maintenance Request Cancellation (Isolated Verification)", (
 
       await expect(
         updateMaintenanceRequestPriority(admin, REQUEST_ID, {
-          priority: RequestPriority.URGENT
+          priority: RequestPriority.HIGH
         })
       ).rejects.toMatchObject({ statusCode: 400, code: "INVALID_STATUS_TRANSITION" });
 

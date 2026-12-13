@@ -260,7 +260,7 @@ Prepare four distinct non-production accounts for the end-to-end demonstration:
 2. **Submit Request**: Fill in the **Submit Maintenance Request** form (Title, Category, Campus, optional Block/Floor/Room or common area details, Description) and submit. The request is created with status `SUBMITTED`.
 3. **Log in as Admin**: Sign in at `/login` with the administrator account and open **Requests** (`/requests`).
 4. **Review Request**: Select the newly submitted request. Confirm that the reporter's name and email are visible to the administrator. In the **Admin Workflow Controls** panel, click **Move to Under Review** (`SUBMITTED → UNDER_REVIEW`).
-5. **Approve & Prioritize**: Set priority (`LOW`, `MEDIUM`, `HIGH`, or `URGENT`) and click **Approve Request** (`UNDER_REVIEW → APPROVED`).
+5. **Approve & Prioritize**: Set priority (`LOW`, `MEDIUM`, or `HIGH`) and click **Approve Request** (`UNDER_REVIEW → APPROVED`).
 6. **Assign Technician A**: Select **Technician A** from the active technician dropdown and click **Assign Technician** (`APPROVED → ASSIGNED`).
 7. **Log in as Technician A**: Sign in at `/login` as Technician A and open **Requests** (`/requests`).
 8. **Inspect Assigned Request & Verify Privacy**: Select the assigned request. Verify that location, category, priority, and problem description are visible, while **zero reporter identity** (no requester name, email, or user ID) is present in the UI or network payload.

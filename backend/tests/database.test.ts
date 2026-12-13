@@ -41,7 +41,7 @@ describe("CampuFix - P02 Database & Prisma Foundation", () => {
       expect(RequestPriority.LOW).toBe("LOW");
       expect(RequestPriority.MEDIUM).toBe("MEDIUM");
       expect(RequestPriority.HIGH).toBe("HIGH");
-      expect(RequestPriority.URGENT).toBe("URGENT");
+      expect(Object.values(RequestPriority)).toEqual(["LOW", "MEDIUM", "HIGH"]);
     });
 
     it("should include all 10 core domain models in Prisma ModelName enum", () => {

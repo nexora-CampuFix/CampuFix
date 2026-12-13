@@ -12,7 +12,7 @@ All routes require `authenticate` (Bearer JWT) and `requestsRateLimiter`:
 - `POST /api/v1/requests/:requestId/review` — Admin -> `UNDER_REVIEW`
 - `POST /api/v1/requests/:requestId/approve` — Admin -> `APPROVED` (optional `priority`)
 - `POST /api/v1/requests/:requestId/reject` — Admin -> `REJECTED` (from `SUBMITTED` or `UNDER_REVIEW`)
-- `PATCH /api/v1/requests/:requestId/priority` — Admin priority update (`LOW | MEDIUM | HIGH | URGENT`)
+- `PATCH /api/v1/requests/:requestId/priority` — Admin priority update (`LOW | MEDIUM | HIGH`)
 - `POST /api/v1/requests/:requestId/assign` — Admin -> `ASSIGNED`
 - `POST /api/v1/requests/:requestId/reassign` — Admin technician reassignment (`ASSIGNED`, `IN_PROGRESS`)
 - `POST /api/v1/requests/:requestId/start` — Assigned Technician -> `IN_PROGRESS`

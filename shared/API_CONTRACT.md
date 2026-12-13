@@ -338,7 +338,7 @@ Authenticated owner (while eligible) or `ADMIN`. Deletes the attachment record a
 ### GET /api/v1/requests
 Authenticated. Supports query parameters:
 - `status` (`SUBMITTED` | `UNDER_REVIEW` | `APPROVED` | `ASSIGNED` | `IN_PROGRESS` | `RESOLVED` | `CLOSED` | `REJECTED` | `CANCELLED`)
-- `priority` (`LOW` | `MEDIUM` | `HIGH` | `URGENT`)
+- `priority` (`LOW` | `MEDIUM` | `HIGH`)
 - `campusId`, `blockId`, `floorId`, `roomId`, `categoryId` (UUIDs)
 - `requesterId`, `assignedTechnicianId` (UUIDs, honored for `ADMIN` only)
 - `search` (keyword search)
@@ -375,7 +375,7 @@ Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
 
 ### POST /api/v1/requests/:requestId/approve
 Transitions a request from `UNDER_REVIEW` to `APPROVED` (`400 INVALID_STATUS_TRANSITION` from any other status).
-Optional body: `{ "note"?: string | null, "priority"?: "LOW" | "MEDIUM" | "HIGH" | "URGENT" }`.
+Optional body: `{ "note"?: string | null, "priority"?: "LOW" | "MEDIUM" | "HIGH" }`.
 Appends a `RequestStatusHistory` entry (`UNDER_REVIEW -> APPROVED`) and records a `REQUEST_APPROVED` audit log.
 Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
 
@@ -386,8 +386,8 @@ Appends a `RequestStatusHistory` entry (`previousStatus -> REJECTED`) and record
 Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
 
 ### PATCH /api/v1/requests/:requestId/priority
-Sets or updates request priority (`LOW` | `MEDIUM` | `HIGH` | `URGENT`) on an active request (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`, `IN_PROGRESS`; rejects `RESOLVED`, `CLOSED`, `REJECTED`, `CANCELLED` with `400 INVALID_STATUS_TRANSITION`).
-Body: `{ "priority": "LOW" | "MEDIUM" | "HIGH" | "URGENT" }`.
+Sets or updates request priority (`LOW` | `MEDIUM` | `HIGH`) on an active request (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`, `IN_PROGRESS`; rejects `RESOLVED`, `CLOSED`, `REJECTED`, `CANCELLED` with `400 INVALID_STATUS_TRANSITION`).
+Body: `{ "priority": "LOW" | "MEDIUM" | "HIGH" }`.
 Records a `REQUEST_PRIORITY_UPDATED` audit log.
 Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
 
@@ -461,7 +461,6 @@ The requester ID is derived from the authenticated user.
 LOW
 MEDIUM
 HIGH
-URGENT
 
 ## Status Values
 
