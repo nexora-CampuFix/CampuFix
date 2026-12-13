@@ -25,7 +25,8 @@
   <a href="#-architecture">Architecture</a> •
   <a href="#-getting-started">Getting Started</a> •
   <a href="#-api-surface">API Surface</a> •
-  <a href="#-documentation">Documentation</a>
+  <a href="#-documentation">Documentation</a> •
+  <a href="#-project-team">Team</a>
 </p>
 
 </div>
@@ -270,3 +271,16 @@ CampuFix/
 | [**Database Overview**](shared/DATABASE_OVERVIEW.md) | Core entities, relational constraints, and privacy boundaries |
 | [**Frontend–Backend Integration Guide**](shared/INTEGRATION_GUIDE.md) | Auth token flow, client architecture, and DTO expectations |
 | [**Sprint 1 Readiness & Runbooks**](docs/sprint-1-readiness/README.md) | Modular-monolith boundaries, DB privilege audits, backup/restore verification, identity reconciliation, and admin recovery |
+
+---
+
+## 👥 Project Team
+
+| Member | Responsibility |
+| :--- | :--- |
+| **Mustafa** | Product Owner |
+| **Maya** | Scrum Master |
+| **Darin** | Customer Representative |
+| **Mesa** | Frontend Developer |
+| **Temim** | Backend Developer |
+| **Melek** | Tester |
