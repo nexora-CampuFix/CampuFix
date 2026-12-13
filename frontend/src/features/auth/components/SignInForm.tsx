@@ -1,29 +1,24 @@
 import { useState, type FormEvent } from "react";
-
-interface Credentials {
-  email: string;
-  password: string;
-}
-
-export interface RegistrationCredentials extends Credentials {
-  displayName: string;
-  role: "STUDENT" | "STAFF";
-}
-
-export interface RegistrationResult {
-  emailConfirmationRequired: boolean;
-}
+import type {
+  RegistrationCredentials,
+  RegistrationResult,
+  SignInCredentials,
+} from "../types";
+import { useLanguage } from "../../../lib/LanguageContext";
 
 interface SignInFormProps {
-  onSignIn?: (credentials: Credentials) => Promise<void>;
+  onSignIn?: (credentials: SignInCredentials) => Promise<void>;
   onSignUp: (credentials: RegistrationCredentials) => Promise<RegistrationResult>;
+  initialMode?: AuthMode;
 }
 
 type AuthMode = "sign-in" | "sign-up";
 type FieldErrors = Partial<Record<"displayName" | "email" | "password", string>>;
+type RegistrationView = "form" | "check-email" | "account-created";
 
-function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
-  const [mode, setMode] = useState<AuthMode>("sign-in");
+function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormProps) {
+  const { t } = useLanguage();
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState<RegistrationCredentials["role"]>("STUDENT");
   const [email, setEmail] = useState("");
@@ -33,29 +28,31 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
   const [formError, setFormError] = useState("");
   const [formMessage, setFormMessage] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [registrationView, setRegistrationView] = useState<RegistrationView>("form");
+  const [registeredEmail, setRegisteredEmail] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const errors: FieldErrors = {};
     if (mode === "sign-up" && displayName.trim().length < 2) {
-      errors.displayName = "Enter at least 2 characters for your name.";
+      errors.displayName = t("auth.nameMin");
     } else if (mode === "sign-up" && displayName.trim().length > 100) {
-      errors.displayName = "Your name cannot exceed 100 characters.";
+      errors.displayName = t("auth.nameMax");
     }
 
     if (!email.trim()) {
-      errors.email = "Enter your university email address.";
+      errors.email = t("auth.emailRequired");
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      errors.email = "Enter a valid email address.";
+      errors.email = t("auth.emailInvalid");
     }
 
     if (!password) {
-      errors.password = "Enter your password.";
+      errors.password = t("auth.passwordRequired");
     } else if (mode === "sign-up" && password.length < 8) {
-      errors.password = "Password must be at least 8 characters.";
+      errors.password = t("auth.passwordMin");
     } else if (mode === "sign-up" && password.length > 128) {
-      errors.password = "Password cannot exceed 128 characters.";
+      errors.password = t("auth.passwordMax");
     }
 
     setFieldErrors(errors);
@@ -66,7 +63,7 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
     }
 
     if (mode === "sign-in" && !onSignIn) {
-      setFormError("Sign-in is not configured in this frontend yet.");
+      setFormError(t("auth.signInUnavailable"));
       return;
     }
 
@@ -79,13 +76,12 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
           password,
           role,
         });
-        setFormMessage(
-          result.emailConfirmationRequired
-            ? "Account created. Check your email to confirm your address, then sign in."
-            : "Account created. You can now sign in.",
-        );
+        setRegisteredEmail(email.trim());
         setPassword("");
-        setMode("sign-in");
+        setRegistrationView(
+          result.emailConfirmationRequired ? "check-email" : "account-created",
+        );
+        setFormMessage("");
       } else {
         await onSignIn?.({ email: email.trim(), password });
       }
@@ -94,8 +90,8 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
         error instanceof Error
           ? error.message
           : mode === "sign-up"
-            ? "We couldn't create your account. Please try again."
-            : "We couldn't sign you in. Please try again.",
+            ? t("auth.createFailed")
+            : t("auth.signInFailed"),
       );
     } finally {
       setIsSubmitting(false);
@@ -104,21 +100,60 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
 
   function changeMode(nextMode: AuthMode) {
     setMode(nextMode);
+    setRegistrationView("form");
     setFormError("");
     setFormMessage("");
     setFieldErrors({});
   }
 
+  if (registrationView === "check-email") {
+    return (
+      <section className="sign-in-panel verification-state" aria-labelledby="check-email-title">
+        <p className="verification-state__eyebrow">{t("auth.emailConfirmationRequired")}</p>
+        <h2 id="check-email-title">{t("auth.checkEmail")}</h2>
+        <p>
+          {t("auth.confirmationLink", { email: registeredEmail })}
+        </p>
+        <button
+          className="sign-in-button"
+          type="button"
+          onClick={() => changeMode("sign-in")}
+        >
+          {t("auth.returnToSignIn")}
+        </button>
+      </section>
+    );
+  }
+
+  if (registrationView === "account-created") {
+    return (
+      <section className="sign-in-panel verification-state" aria-labelledby="account-created-title">
+        <p className="verification-state__eyebrow">{t("auth.registrationComplete")}</p>
+        <h2 id="account-created-title">{t("auth.accountCreated")}</h2>
+        <p>
+          {t("auth.accountReady", { email: registeredEmail })}
+        </p>
+        <button
+          className="sign-in-button"
+          type="button"
+          onClick={() => changeMode("sign-in")}
+        >
+          {t("auth.continueToSignIn")}
+        </button>
+      </section>
+    );
+  }
+
   return (
     <form className="sign-in-panel" onSubmit={handleSubmit} noValidate>
-      <div className="auth-mode-toggle" role="group" aria-label="Account action">
+      <div className="auth-mode-toggle" role="group" aria-label={t("auth.accountAction")}>
         <button
           className="auth-mode-button"
           type="button"
           aria-pressed={mode === "sign-in"}
           onClick={() => changeMode("sign-in")}
         >
-          Sign in
+          {t("auth.signIn")}
         </button>
         <button
           className="auth-mode-button"
@@ -126,14 +161,14 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
           aria-pressed={mode === "sign-up"}
           onClick={() => changeMode("sign-up")}
         >
-          Sign up
+          {t("auth.signUp")}
         </button>
       </div>
-      <h2>{mode === "sign-in" ? "Sign in" : "Create your account"}</h2>
+      <h2>{mode === "sign-in" ? t("auth.signIn") : t("auth.createYourAccount")}</h2>
       {mode === "sign-up" && (
         <>
           <div className="form-field">
-            <label htmlFor="registration-name">Full name</label>
+            <label htmlFor="registration-name">{t("auth.fullName")}</label>
             <input
               id="registration-name"
               name="displayName"
@@ -153,7 +188,7 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
             )}
           </div>
           <div className="form-field">
-            <label htmlFor="registration-role">Account type</label>
+            <label htmlFor="registration-role">{t("auth.accountType")}</label>
             <select
               id="registration-role"
               name="role"
@@ -162,14 +197,14 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
                 setRole(event.target.value === "STAFF" ? "STAFF" : "STUDENT")
               }
             >
-              <option value="STUDENT">Student</option>
-              <option value="STAFF">Staff</option>
+              <option value="STUDENT">{t("auth.student")}</option>
+              <option value="STAFF">{t("auth.staff")}</option>
             </select>
           </div>
         </>
       )}
       <div className="form-field">
-        <label htmlFor="university-email">University email</label>
+        <label htmlFor="university-email">{t("auth.universityEmail")}</label>
         <input
           id="university-email"
           name="email"
@@ -189,7 +224,7 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
         )}
       </div>
       <div className="form-field">
-        <label htmlFor="account-password">Password</label>
+        <label htmlFor="account-password">{t("auth.password")}</label>
         <div className="password-input-wrap">
           <input
             id="account-password"
@@ -208,7 +243,7 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
             onClick={() => setShowPassword((isVisible) => !isVisible)}
             aria-pressed={showPassword}
           >
-            {showPassword ? "Hide" : "Show"}
+            {showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
           </button>
         </div>
         {fieldErrors.password && (
@@ -220,11 +255,11 @@ function SignInForm({ onSignIn, onSignUp }: SignInFormProps) {
       <button className="sign-in-button" type="submit" disabled={isSubmitting}>
         {isSubmitting
           ? mode === "sign-in"
-            ? "Signing in..."
-            : "Creating account..."
+            ? t("auth.signingIn")
+            : t("auth.creatingAccount")
           : mode === "sign-in"
-            ? "Sign in"
-            : "Create account"}
+            ? t("auth.signIn")
+            : t("auth.createAccount")}
       </button>
       {formError && (
         <p className="form-error" role="alert">

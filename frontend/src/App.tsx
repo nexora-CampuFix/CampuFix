@@ -2,70 +2,29 @@
 import { useEffect, useState } from "react";
 import {
   BrowserRouter,
-  Navigate,
   Route,
   Routes,
+  Outlet,
   useNavigate,
 } from "react-router-dom";
 import "./App.css";
-import SignInForm, {
-  type RegistrationCredentials,
-  type RegistrationResult,
-} from "./components/SignInForm";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { ApplicationLayout } from "./components/ApplicationLayout";
 import SiteNavigation, { type ThemePreference } from "./components/SiteNavigation";
+import { NotFoundPage } from "./components/RouteStatusPage";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
+import { registerAccount } from "./features/auth/api/authApi";
+import type { SignInCredentials } from "./features/auth/types";
+import { DashboardPage } from "./features/dashboard/DashboardPage";
+import { AdminDashboardPage } from "./features/dashboard/AdminDashboardPage";
+import { HomePage } from "./features/home/HomePage";
 import ProfilePage from "./features/profile/ProfilePage";
-
-interface HealthResponse {
-  success: boolean;
-  message: string;
-  timestamp: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-async function registerAccount(
-  credentials: RegistrationCredentials,
-): Promise<RegistrationResult> {
-  const response = await fetch("/api/v1/auth/register", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(credentials),
-  });
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json")) {
-    if (!response.ok) {
-      throw new Error(`Registration failed (${response.status}).`);
-    }
-    throw new Error("The registration service returned an invalid response.");
-  }
-  const payload: unknown = await response.json();
-
-  if (!response.ok) {
-    const errorMessage =
-      isRecord(payload) &&
-      isRecord(payload.error) &&
-      typeof payload.error.message === "string"
-        ? payload.error.message
-        : `Registration failed (${response.status}).`;
-    throw new Error(errorMessage);
-  }
-
-  if (
-    !isRecord(payload) ||
-    !isRecord(payload.data) ||
-    typeof payload.data.emailConfirmationRequired !== "boolean"
-  ) {
-    throw new Error("The registration service returned an invalid response.");
-  }
-
-  return {
-    emailConfirmationRequired: payload.data.emailConfirmationRequired,
-  };
-}
+import { approvedRoles } from "./features/profile/types";
+import { getBackendHealth } from "./lib/healthApi";
+import { EmailVerificationPage } from "./features/auth/components/EmailVerificationPage";
+import { MyRequestsPage } from "./features/requests/components/MyRequestsPage";
+import { RequestDetailPage } from "./features/requests/components/RequestDetailPage";
+import { LanguageProvider, useLanguage } from "./lib/LanguageContext";
 
 function getSavedTheme(): ThemePreference {
   return localStorage.getItem("campufix-theme") === "dark" ? "dark" : "light";
@@ -73,10 +32,11 @@ function getSavedTheme(): ThemePreference {
 
 function AppRoutes() {
   const [theme, setTheme] = useState<ThemePreference>(getSavedTheme);
-  const [backendStatus, setBackendStatus] = useState("Connecting...");
+  const [backendStatus, setBackendStatus] = useState<"connecting" | "connected" | "unavailable">("connecting");
   const [logoutError, setLogoutError] = useState("");
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const { session, signIn, signOut } = useAuth();
+  const { session, profile, signIn, signOut } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -85,26 +45,16 @@ function AppRoutes() {
   }, [theme]);
 
   useEffect(() => {
-    const apiUrl = import.meta.env.DEV
-      ? ""
-      : (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000");
-
-    fetch(`${apiUrl}/api/health`)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Backend request failed");
-        }
-        return response.json();
-      })
-      .then((data: HealthResponse) => {
-        setBackendStatus(data.message);
+    getBackendHealth()
+      .then(() => {
+        setBackendStatus("connected");
       })
       .catch(() => {
-        setBackendStatus("Cannot connect to CampuFix Backend");
+        setBackendStatus("unavailable");
       });
   }, []);
 
-  async function handleSignIn(credentials: { email: string; password: string }) {
+  async function handleSignIn(credentials: SignInCredentials) {
     await signIn(credentials);
     navigate("/app", { replace: true });
   }
@@ -130,117 +80,156 @@ function AppRoutes() {
     }
   }
 
-  const publicHome = (
-    <HomePage
-      backendStatus={backendStatus}
-      onSignIn={handleSignIn}
-      onSignUp={registerAccount}
-    />
+  const onThemeChange = () =>
+    setTheme((currentTheme) => currentTheme === "light" ? "dark" : "light");
+  const onLogout = () => void handleLogout();
+  const backendStatusMessage = t(
+    backendStatus === "connecting"
+      ? "backend.connecting"
+      : backendStatus === "connected"
+        ? "backend.connected"
+        : "backend.unavailable",
   );
 
   return (
     <div className="app-shell" data-theme={theme}>
-      <SiteNavigation
-        theme={theme}
-        onThemeChange={() => setTheme((currentTheme) => currentTheme === "light" ? "dark" : "light")}
-        isAuthenticated={Boolean(session)}
-        isLoggingOut={isLoggingOut}
-        onLogout={() => void handleLogout()}
-      />
-      {logoutError && (
-        <p className="form-error logout-error" role="alert">
-          {logoutError}
-        </p>
-      )}
       <Routes>
-        <Route path="/" element={publicHome} />
-        <Route path="/login" element={publicHome} />
         <Route
-          path="/app"
           element={
-            <ProtectedRoute>
-              <AuthenticatedHome />
-            </ProtectedRoute>
+            <PublicLayout
+              theme={theme}
+              isAuthenticated={Boolean(session)}
+              isLoggingOut={isLoggingOut}
+              logoutError={logoutError}
+              onThemeChange={onThemeChange}
+              onLogout={onLogout}
+            />
           }
-        />
-        <Route
-          path="/profile"
-          element={
-            <ProtectedRoute>
-              <ProfilePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        >
+          <Route
+            path="/"
+            element={
+              <HomePage
+                backendStatus={backendStatusMessage}
+                onSignIn={handleSignIn}
+                onSignUp={registerAccount}
+              />
+            }
+          />
+          <Route
+            path="/login"
+            element={
+              <HomePage
+                backendStatus={backendStatusMessage}
+                onSignIn={handleSignIn}
+                onSignUp={registerAccount}
+              />
+            }
+          />
+          <Route
+            path="/register"
+            element={
+              <HomePage
+                backendStatus={backendStatusMessage}
+                onSignIn={handleSignIn}
+                onSignUp={registerAccount}
+                authMode="sign-up"
+              />
+            }
+          />
+          <Route
+            path="/verify-email"
+            element={<EmailVerificationPage />}
+          />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+        <Route element={<ProtectedRoute allowedRoles={approvedRoles} />}>
+          <Route
+            element={
+              profile ? (
+                <ApplicationLayout
+                  theme={theme}
+                  role={profile.role}
+                  isLoggingOut={isLoggingOut}
+                  logoutError={logoutError}
+                  onThemeChange={onThemeChange}
+                  onLogout={onLogout}
+                />
+              ) : null
+            }
+          >
+            <Route path="/app" element={<DashboardPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
+              <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+            </Route>
+          </Route>
+        </Route>
+        <Route element={<ProtectedRoute allowedRoles={["STUDENT", "STAFF"]} />}>
+          <Route
+            element={
+              profile ? (
+                <ApplicationLayout
+                  theme={theme}
+                  role={profile.role}
+                  isLoggingOut={isLoggingOut}
+                  logoutError={logoutError}
+                  onThemeChange={onThemeChange}
+                  onLogout={onLogout}
+                />
+              ) : null
+            }
+          >
+            <Route path="/requests" element={<MyRequestsPage />} />
+            <Route path="/requests/:requestId" element={<RequestDetailPage />} />
+          </Route>
+        </Route>
       </Routes>
     </div>
   );
 }
 
-function HomePage({
-  backendStatus,
-  onSignIn,
-  onSignUp,
+function PublicLayout({
+  theme,
+  isAuthenticated,
+  isLoggingOut,
+  logoutError,
+  onThemeChange,
+  onLogout,
 }: {
-  backendStatus: string;
-  onSignIn: (credentials: { email: string; password: string }) => Promise<void>;
-  onSignUp: (credentials: RegistrationCredentials) => Promise<RegistrationResult>;
+  theme: ThemePreference;
+  isAuthenticated: boolean;
+  isLoggingOut: boolean;
+  logoutError: string;
+  onThemeChange: () => void;
+  onLogout: () => void;
 }) {
   return (
-    <main className="page-main">
-      <section className="hero" id="home" aria-label="CampuFix">
-        <div className="hero-corner hero-corner--left" aria-hidden="true">
-          <span className="corner-stripe--gold" />
-          <span className="corner-stripe--blue" />
-        </div>
-        <img
-          className="hero-logo"
-          src="/campufix%20logo.png"
-          alt="CampuFix — Report · Track · Resolve"
-        />
-        <div className="hero-corner hero-corner--right" aria-hidden="true">
-          <span className="corner-stripe--gold" />
-          <span className="corner-stripe--blue" />
-        </div>
-      </section>
-
-      <section className="intro" id="about">
-        <h1>Building a better campus, together.</h1>
-        <p>
-          Report maintenance issues, track your requests and help create a safer,
-          more comfortable university environment. All in one place.
-        </p>
-      </section>
-
-      <section aria-label="Sign in or sign up">
-        <SignInForm onSignIn={onSignIn} onSignUp={onSignUp} />
-      </section>
-      <p className="backend-status" role="status" aria-live="polite">
-        {backendStatus}
-      </p>
-    </main>
-  );
-}
-
-function AuthenticatedHome() {
-  const { session } = useAuth();
-
-  return (
-    <main className="page-main">
-      <section className="authenticated-panel" aria-label="Your CampuFix account">
-        <h1>Welcome to CampuFix</h1>
-        <p>You are signed in as {session?.user.email}.</p>
-      </section>
-    </main>
+    <>
+      <SiteNavigation
+        variant="public"
+        theme={theme}
+        onThemeChange={onThemeChange}
+        isAuthenticated={isAuthenticated}
+        isLoggingOut={isLoggingOut}
+        onLogout={onLogout}
+      />
+      {logoutError && (
+        <p className="form-error logout-error" role="alert">{logoutError}</p>
+      )}
+      <Outlet />
+    </>
   );
 }
 
 function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <LanguageProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </LanguageProvider>
     </BrowserRouter>
   );
 }

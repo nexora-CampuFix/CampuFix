@@ -1,89 +1,81 @@
-# React + TypeScript + Vite
+# CampuFix Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The frontend is a React and TypeScript application built with Vite. Its source
+is organized by feature under `src/features/`, reusable UI is in
+`src/components/`, and shared browser integrations are in `src/lib/`.
 
-## Supabase Authentication
+## Requirements
 
-Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and
-`VITE_SUPABASE_ANON_KEY` from the Supabase project. Use only the publishable
-or anon key in frontend configuration; never put a service-role key in a
-frontend environment file.
+- Node.js `22.12` or newer (or another supported Node.js LTS release meeting
+  Vite's minimum of `20.19` or `22.12`).
+- npm `9` or newer to work with the npm lockfile version 3.
 
-The app restores the Supabase session on startup, protects `/app` and `/profile`,
-and signs out through the same Supabase Auth client. The profile screen loads
-the current account through `GET /api/v1/users/me` and updates its display name
-through `PATCH /api/v1/users/me` using the session access token. Email and role
-are read-only; the current backend profile contract does not include a phone
-number field.
+The repository root README documents the full setup and backend configuration.
 
-Currently, two official plugins are available:
+## Install
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+From the repository root, install the exact frontend dependencies from the
+committed lockfile:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm --prefix frontend ci
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+`npm ci` does not update the lockfile. If `frontend/package-lock.json` is
+missing, run `npm --prefix frontend install` to generate it. If `npm ci`
+reports that the package manifest and lockfile are out of sync, run
+`npm --prefix frontend install`, review the resulting lockfile changes, and
+commit the manifest and lockfile together.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Configure environment
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Copy `frontend/.env.example` to `frontend/.env` and set your project values:
 
+```bash
+copy frontend\.env.example frontend\.env
 ```
+
+On macOS or Linux:
+
+```bash
+cp frontend/.env.example frontend/.env
+```
+
+The frontend uses these variables:
+
+| Variable | Purpose |
+|---|---|
+| `VITE_SUPABASE_URL` | Supabase project URL used by the existing Supabase Auth client. |
+| `VITE_SUPABASE_ANON_KEY` | Browser-safe Supabase anon/publishable key. Never use a service-role key here. |
+| `VITE_API_BASE_URL` | Backend base URL. During development, Vite proxies `/api` requests to this URL; the default is `http://localhost:5000`. Production deployments use it directly for API requests. Do not add an `/api` suffix. |
+
+`VITE_` variables are included in browser code. Do not put passwords, service
+role keys, private keys, or other server secrets in the frontend environment.
+For deployment, set `VITE_API_BASE_URL` to the deployed CampuFix backend base
+URL and supply the correct Supabase public configuration for that environment.
+
+Root `.gitignore` ignores `.env` and `.env.*` files and explicitly allows
+`.env.example`, so local configuration should remain untracked.
+
+## Run commands
+
+Run all commands below from the repository root:
+
+| Command | Description |
+|---|---|
+| `npm --prefix frontend run dev` | Starts Vite with hot reload. Open the URL printed in the terminal, normally `http://localhost:5173`. |
+| `npm --prefix frontend run lint` | Runs ESLint over the frontend source. |
+| `npm --prefix frontend run build` | Runs the TypeScript build and creates optimized output in `frontend/dist/`. |
+| `npm --prefix frontend run preview` | Serves the latest production build locally, normally at `http://localhost:4173`. Run the build first. |
+
+The development server proxies API requests to the backend configured by
+`VITE_API_BASE_URL` (or `http://localhost:5000` when unset). Start the backend
+separately for authenticated/API-backed functionality.
+
+## Authentication and profile
+
+Supabase Auth handles frontend sessions. Protected `/app` and `/profile`
+routes use the authenticated CampuFix profile returned by the backend. The
+profile screen loads the current user through `GET /api/v1/users/me` and
+updates the display name through `PATCH /api/v1/users/me`; email and role are
+read-only.
