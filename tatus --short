@@ -1,6 +1,0 @@
-backend/src/server.ts
-frontend/index.html
-frontend/src/App.css
-frontend/src/App.tsx
-frontend/src/index.css
-frontend/vite.config.ts
