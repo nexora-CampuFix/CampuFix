@@ -239,7 +239,7 @@ export async function registerPublicUser(input: RegisterInput): Promise<Register
     email: normalizedEmail,
     password: input.password,
     options: {
-      emailRedirectTo: env.APP_BASE_URL.replace(/\/+$/, ""),
+      emailRedirectTo: `${env.APP_BASE_URL.replace(/\/+$/, "")}/verify-email`,
       data: {
         display_name: displayName
       }
