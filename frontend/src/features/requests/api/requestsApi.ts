@@ -5,6 +5,8 @@ import type {
   MaintenanceRequestStatus,
 } from "../types";
 
+export const MAX_CANCELLATION_NOTE_LENGTH = 500;
+
 function getApiBaseUrl(): string {
   return import.meta.env.DEV
     ? ""
@@ -25,6 +27,67 @@ function isRequestStatus(value: unknown): value is MaintenanceRequestStatus {
   ].includes(typeof value === "string" ? value : "");
 }
 
+function isValidMaintenanceRequest(
+  request: unknown,
+): request is MaintenanceRequest {
+  return (
+    isRecord(request) &&
+    typeof request.id === "string" &&
+    typeof request.requestNumber === "string" &&
+    typeof request.title === "string" &&
+    typeof request.description === "string" &&
+    isRequestStatus(request.status) &&
+    typeof request.createdAt === "string" &&
+    (request.requesterId === undefined || typeof request.requesterId === "string") &&
+    isRecord(request.category) &&
+    typeof request.category.name === "string" &&
+    isRecord(request.campus) &&
+    typeof request.campus.name === "string"
+  );
+}
+
+async function parseApiJson(
+  response: Response,
+  failureLabel: string,
+): Promise<unknown> {
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    if (!response.ok) {
+      throw new Error(`${failureLabel} (${response.status}).`);
+    }
+    throw new Error("The request service returned an invalid response.");
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      getApiErrorMessage(payload, `${failureLabel} (${response.status}).`),
+    );
+  }
+
+  return payload;
+}
+
+async function requestSingleMaintenanceRequest(
+  url: string,
+  init: RequestInit,
+  failureLabel: string,
+): Promise<MaintenanceRequest> {
+  const response = await fetch(url, init);
+  const payload = await parseApiJson(response, failureLabel);
+
+  if (
+    !isRecord(payload) ||
+    !isRecord(payload.data) ||
+    !isValidMaintenanceRequest(payload.data.request)
+  ) {
+    throw new Error("The request service returned an invalid response.");
+  }
+
+  return payload.data.request;
+}
+
 export async function listMaintenanceRequests(
   accessToken: string,
   page: number,
@@ -42,22 +105,7 @@ export async function listMaintenanceRequests(
       },
     },
   );
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    if (!response.ok) {
-      throw new Error(`The request list failed (${response.status}).`);
-    }
-    throw new Error("The request service returned an invalid response.");
-  }
-
-  if (!response.ok) {
-    throw new Error(
-      getApiErrorMessage(payload, `The request list failed (${response.status}).`),
-    );
-  }
+  const payload = await parseApiJson(response, "The request list failed");
 
   if (
     !isRecord(payload) ||
@@ -107,58 +155,45 @@ export async function listMaintenanceRequests(
   };
 }
 
-export async function getMaintenanceRequest(
+export function getMaintenanceRequest(
   accessToken: string,
   requestId: string,
 ): Promise<MaintenanceRequest> {
-  const response = await fetch(
+  return requestSingleMaintenanceRequest(
     `${getApiBaseUrl()}/api/v1/requests/${encodeURIComponent(requestId)}`,
     {
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
     },
+    "The request detail failed",
   );
+}
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    if (!response.ok) {
-      throw new Error(`The request detail failed (${response.status}).`);
-    }
-    throw new Error("The request service returned an invalid response.");
-  }
-
-  if (!response.ok) {
+export async function cancelMaintenanceRequest(
+  accessToken: string,
+  requestId: string,
+  note?: string | null,
+): Promise<MaintenanceRequest> {
+  const trimmedNote = typeof note === "string" ? note.trim() : "";
+  if (trimmedNote.length > MAX_CANCELLATION_NOTE_LENGTH) {
     throw new Error(
-      getApiErrorMessage(payload, `The request detail failed (${response.status}).`),
+      `Cancellation note cannot exceed ${MAX_CANCELLATION_NOTE_LENGTH} characters.`,
     );
   }
 
-  if (
-    !isRecord(payload) ||
-    !isRecord(payload.data) ||
-    !isRecord(payload.data.request)
-  ) {
-    throw new Error("The request service returned an invalid response.");
-  }
-
-  const request = payload.data.request;
-  if (
-    typeof request.id !== "string" ||
-    typeof request.requestNumber !== "string" ||
-    typeof request.title !== "string" ||
-    typeof request.description !== "string" ||
-    !isRequestStatus(request.status) ||
-    typeof request.createdAt !== "string" ||
-    !isRecord(request.category) ||
-    typeof request.category.name !== "string" ||
-    !isRecord(request.campus) ||
-    typeof request.campus.name !== "string"
-  ) {
-    throw new Error("The request service returned an invalid response.");
-  }
-
-  return request as unknown as MaintenanceRequest;
+  return requestSingleMaintenanceRequest(
+    `${getApiBaseUrl()}/api/v1/requests/${encodeURIComponent(requestId)}/cancel`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        note: trimmedNote.length > 0 ? trimmedNote : null,
+      }),
+    },
+    "The request cancellation failed",
+  );
 }

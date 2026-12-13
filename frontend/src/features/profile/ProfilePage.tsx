@@ -1,16 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "../auth/AuthContext";
-
-function formatRole(role: string): string {
-  return role
-    .toLowerCase()
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
+import { Button } from "../../components/ui/Button";
+import { TextInput } from "../../components/ui/TextInput";
+import { useLanguage } from "../../lib/LanguageContext";
 
 function ProfilePage() {
   const { profile, profileLoading, profileError, updateProfile } = useAuth();
+  const { t } = useLanguage();
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -18,6 +14,9 @@ function ProfilePage() {
   const [success, setSuccess] = useState("");
 
   const shownDisplayName = displayName ?? profile?.displayName ?? "";
+  const roleLabel = profile
+    ? t(profile.role === "STUDENT" ? "role.student" : profile.role === "STAFF" ? "role.staff" : profile.role === "ADMIN" ? "role.admin" : "role.technician")
+    : "";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,7 +25,7 @@ function ProfilePage() {
 
     const trimmedName = shownDisplayName.trim();
     if (trimmedName.length < 2 || trimmedName.length > 100) {
-      setNameError("Display name must be between 2 and 100 characters.");
+      setNameError(t("profile.nameError"));
       return;
     }
     setNameError("");
@@ -35,14 +34,14 @@ function ProfilePage() {
     try {
       const updatedProfile = await updateProfile(trimmedName);
       setDisplayName(updatedProfile.displayName);
-      setSuccess("Your profile has been updated.");
+      setSuccess(t("profile.updated"));
     } catch (requestError) {
       setSaveError(
         requestError instanceof TypeError
-          ? "We couldn't connect to the profile service. Please try again."
+          ? t("profile.connectError")
           : requestError instanceof Error
             ? requestError.message
-            : "We couldn't update your profile. Please try again.",
+            : t("profile.updateError"),
       );
     } finally {
       setSaving(false);
@@ -52,55 +51,52 @@ function ProfilePage() {
   return (
     <div className="page-main">
       <section className="profile-panel" aria-labelledby="profile-title">
-        <h1 id="profile-title">Your profile</h1>
+        <h1 id="profile-title">{t("profile.title")}</h1>
         {profileLoading ? (
-          <p className="backend-status" role="status">Loading your profile...</p>
+          <p className="backend-status" role="status">{t("profile.loading")}</p>
         ) : profileError ? (
           <p className="form-error" role="alert">{profileError}</p>
         ) : profile ? (
           <>
             <dl className="profile-details sm:grid sm:grid-cols-2 sm:gap-4">
               <div>
-                <dt>Email</dt>
+                <dt>{t("profile.email")}</dt>
                 <dd>{profile.email}</dd>
               </div>
               <div>
-                <dt>Role</dt>
-                <dd>{formatRole(profile.role)}</dd>
+                <dt>{t("profile.role")}</dt>
+                <dd>{roleLabel}</dd>
               </div>
             </dl>
             <form onSubmit={handleSubmit} noValidate>
-              <div className="form-field">
-                <label htmlFor="profile-display-name">Display name</label>
-                <input
-                  id="profile-display-name"
-                  className="focus-visible:ring-2 focus-visible:ring-campu-blue"
-                  name="displayName"
-                  type="text"
-                  autoComplete="name"
-                  value={shownDisplayName}
-                  onChange={(event) => {
-                    setDisplayName(event.target.value);
-                    setNameError("");
-                    setSuccess("");
-                  }}
-                  minLength={2}
-                  maxLength={100}
-                  required
-                  aria-invalid={Boolean(nameError)}
-                  aria-describedby={nameError ? "profile-name-error" : undefined}
-                />
-                {nameError && (
-                  <span className="field-error" id="profile-name-error">
-                    {nameError}
-                  </span>
-                )}
-              </div>
+              <TextInput
+                id="profile-display-name"
+                label={t("profile.displayName")}
+                className="focus-visible:ring-2 focus-visible:ring-campu-blue"
+                name="displayName"
+                type="text"
+                autoComplete="name"
+                value={shownDisplayName}
+                onChange={(event) => {
+                  setDisplayName(event.target.value);
+                  setNameError("");
+                  setSuccess("");
+                }}
+                minLength={2}
+                maxLength={100}
+                required
+                error={nameError || undefined}
+              />
               {saveError && <p className="form-error" role="alert">{saveError}</p>}
               {success && <p className="form-success" role="status">{success}</p>}
-              <button className="sign-in-button" type="submit" disabled={saving}>
-                {saving ? "Saving..." : "Save changes"}
-              </button>
+              <Button
+                variant="primary"
+                type="submit"
+                loading={saving}
+                loadingLabel={t("profile.saving")}
+              >
+                {saving ? t("profile.saving") : t("profile.saveChanges")}
+              </Button>
             </form>
           </>
         ) : null}

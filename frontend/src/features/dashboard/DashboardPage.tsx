@@ -1,13 +1,20 @@
 import { useAuth } from "../auth/AuthContext";
+import { useLanguage } from "../../lib/LanguageContext";
+import { Navigate } from "react-router-dom";
 
 export function DashboardPage() {
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
+  const { t } = useLanguage();
+
+  if (profile?.role === "ADMIN") {
+    return <Navigate to="/admin/dashboard" replace />;
+  }
 
   return (
     <div className="page-main">
-      <section className="authenticated-panel" aria-label="Your CampuFix account">
-        <h1>Welcome to CampuFix</h1>
-        <p>You are signed in as {session?.user.email}.</p>
+      <section className="authenticated-panel" aria-label={t("dashboard.account")}>
+        <h1>{t("dashboard.welcome")}</h1>
+        <p>{t("dashboard.signedIn", { email: session?.user.email ?? "" })}</p>
       </section>
     </div>
   );

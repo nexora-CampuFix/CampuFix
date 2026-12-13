@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getSupabaseClient, isSupabaseConfigured } from "../../../lib/supabase";
+import { useLanguage, type TranslationKey } from "../../../lib/LanguageContext";
 
 type VerificationStatus = "processing" | "success" | "error";
 
@@ -20,7 +21,8 @@ function getVerificationParams(): URLSearchParams {
 
 export function EmailVerificationPage() {
   const [status, setStatus] = useState<VerificationStatus>("processing");
-  const [message, setMessage] = useState("Confirming your email...");
+  const [messageKey, setMessageKey] = useState<TranslationKey>("verification.processing");
+  const { t } = useLanguage();
 
   useEffect(() => {
     let active = true;
@@ -29,26 +31,19 @@ export function EmailVerificationPage() {
       if (!isSupabaseConfigured()) {
         if (active) {
           setStatus("error");
-          setMessage("Email verification could not be completed because authentication is not configured.");
+          setMessageKey("verification.configMissing");
         }
         return;
       }
 
       const supabase = getSupabaseClient();
       const params = getVerificationParams();
-      const callbackError =
-        params.get("error_description") ||
-        params.get("error") ||
-        "";
+      const callbackError = params.get("error_description") || params.get("error") || "";
 
       if (callbackError) {
         if (active) {
           setStatus("error");
-          setMessage(
-            callbackError.includes("expired")
-              ? "This email verification link has expired. Request a new confirmation email before signing in."
-              : "This email verification link is invalid or may already have been used.",
-          );
+          setMessageKey(callbackError.includes("expired") ? "verification.expired" : "verification.invalid");
         }
         return;
       }
@@ -61,7 +56,7 @@ export function EmailVerificationPage() {
       if (!hasCallbackParams) {
         if (active) {
           setStatus("error");
-          setMessage("No verification details were found in this link.");
+          setMessageKey("verification.noDetails");
         }
         return;
       }
@@ -79,25 +74,18 @@ export function EmailVerificationPage() {
         if (active) {
           if (data.session) {
             setStatus("success");
-            setMessage("Your email has been confirmed. You can now continue to CampuFix.");
+            setMessageKey("verification.successMessage");
             window.history.replaceState({}, document.title, "/verify-email");
           } else {
             setStatus("error");
-            setMessage("The verification link could not establish a confirmed session. It may be invalid or expired.");
+            setMessageKey("verification.noSession");
           }
         }
       } catch (error) {
         if (active) {
-          const description =
-            error instanceof Error
-              ? error.message
-              : "The verification link could not be processed.";
+          const description = error instanceof Error ? error.message : "";
           setStatus("error");
-          setMessage(
-            /expired/i.test(description)
-              ? "This email verification link has expired. Request a new confirmation email before signing in."
-              : "This email verification link is invalid or may already have been used.",
-          );
+          setMessageKey(/expired/i.test(description) ? "verification.expired" : "verification.invalid");
         }
       }
     }
@@ -117,22 +105,22 @@ export function EmailVerificationPage() {
       >
         <p className="verification-state__eyebrow">
           {status === "success"
-            ? "Email confirmed"
+            ? t("verification.confirmed")
             : status === "error"
-              ? "Verification unavailable"
-              : "Email verification"}
+              ? t("verification.unavailable")
+              : t("verification.eyebrow")}
         </p>
         <h1>
           {status === "success"
-            ? "Verification Complete"
+            ? t("verification.complete")
             : status === "error"
-              ? "Check Your Link"
-              : "Confirming Your Email"}
+              ? t("verification.checkLink")
+              : t("verification.confirming")}
         </h1>
-        <p>{message}</p>
+        <p>{t(messageKey)}</p>
         {status !== "processing" && (
           <Link className="route-status-link" to={status === "success" ? "/app" : "/login"}>
-            {status === "success" ? "Continue to CampuFix" : "Return to sign in"}
+            {status === "success" ? t("verification.continue") : t("auth.returnToSignIn")}
           </Link>
         )}
       </section>

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useLanguage } from "../lib/LanguageContext";
 
 interface RouteStatusPageProps {
   code: string;
@@ -28,12 +29,14 @@ export function RouteStatusPage({
 }
 
 export function NotFoundPage() {
+  const { t } = useLanguage();
+
   return (
     <RouteStatusPage
       code="404"
-      title="Page not found"
-      message="The page you're looking for doesn't exist or may have moved."
-      linkLabel="Return home"
+      title={t("route.notFound")}
+      message={t("route.notFoundMessage")}
+      linkLabel={t("route.returnHome")}
       linkTo="/"
     />
   );

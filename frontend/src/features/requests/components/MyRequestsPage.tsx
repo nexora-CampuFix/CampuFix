@@ -1,80 +1,47 @@
-import { memo, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { listMaintenanceRequests } from "../api/requestsApi";
 import { RequestEmptyState } from "./RequestEmptyState";
-import { RequestStatusBadge } from "./RequestStatusBadge";
+import { StatusBadge } from "../../../components/ui/StatusBadge";
+import { DataTable, type DataTableColumn } from "../../../components/ui/DataTable";
+import { Button } from "../../../components/ui/Button";
+import { useLanguage, type TranslationKey } from "../../../lib/LanguageContext";
 import type {
   MaintenanceRequest,
   MaintenanceRequestListMeta,
 } from "../types";
 
 const PAGE_SIZE = 25;
-const requestDateTimeFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+const REQUEST_TABLE_COLUMNS =
+  "minmax(180px, 1.4fr) minmax(110px, 0.8fr) minmax(120px, 0.9fr) minmax(180px, 1.4fr) minmax(150px, 0.9fr)";
 
-function formatDateTime(value: string): string {
+function formatDateTime(value: string, language: "en" | "tr"): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return requestDateTimeFormatter.format(date);
+  return new Intl.DateTimeFormat(language === "tr" ? "tr-TR" : "en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
 }
 
-function locationSummary(request: MaintenanceRequest): string {
+function formatLocation(
+  request: MaintenanceRequest,
+  t: (key: TranslationKey, values?: Readonly<Record<string, string | number>>) => string,
+): string {
   const parts = [request.campus.name];
   if (request.block) parts.push(request.block.name);
-  if (request.floor) parts.push(`Floor ${request.floor.name}`);
-  if (request.room) parts.push(`Room ${request.room.name}`);
-  if (request.additionalLocationDetails) {
-    parts.push(request.additionalLocationDetails);
-  }
+  if (request.floor) parts.push(t("requests.floor", { name: request.floor.name }));
+  if (request.room) parts.push(t("requests.room", { name: request.room.name }));
+  if (request.additionalLocationDetails) parts.push(request.additionalLocationDetails);
   return parts.join(" / ");
 }
 
-const RequestListRow = memo(function RequestListRow({
-  request,
-}: {
-  request: MaintenanceRequest;
-}) {
-  return (
-    <article className="requests-row" role="row">
-      <div role="cell" className="requests-row__request">
-        <span className="requests-mobile-label">Request</span>
-        <Link
-          className="requests-row__link"
-          to={`/requests/${request.id}`}
-        >
-          <strong>{request.requestNumber}</strong>
-          <span>{request.title}</span>
-        </Link>
-      </div>
-      <div role="cell">
-        <span className="requests-mobile-label">Status</span>
-        <RequestStatusBadge status={request.status} />
-      </div>
-      <div role="cell">
-        <span className="requests-mobile-label">Category</span>
-        {request.category.name}
-      </div>
-      <div role="cell">
-        <span className="requests-mobile-label">Location</span>
-        {locationSummary(request)}
-      </div>
-      <div role="cell">
-        <span className="requests-mobile-label">Submitted</span>
-        <time dateTime={request.createdAt}>{formatDateTime(request.createdAt)}</time>
-      </div>
-    </article>
-  );
-});
-
-RequestListRow.displayName = "RequestListRow";
-
 export function MyRequestsPage() {
   const { getAccessToken } = useAuth();
+  const { language, t } = useLanguage();
   const [requests, setRequests] = useState<MaintenanceRequest[]>([]);
   const [meta, setMeta] = useState<MaintenanceRequestListMeta>({
     page: 1,
@@ -86,6 +53,47 @@ export function MyRequestsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
+
+  const columns = useMemo<DataTableColumn<MaintenanceRequest>[]>(
+    () => [
+      {
+        key: "request",
+        header: t("requests.request"),
+        className: "requests-row__request",
+        render: (request) => (
+          <Link className="requests-row__link" to={`/requests/${request.id}`}>
+            <strong>{request.requestNumber}</strong>
+            <span>{request.title}</span>
+          </Link>
+        ),
+      },
+      {
+        key: "status",
+        header: t("requests.status"),
+        render: (request) => <StatusBadge status={request.status} />,
+      },
+      {
+        key: "category",
+        header: t("requests.category"),
+        render: (request) => request.category.name,
+      },
+      {
+        key: "location",
+        header: t("requests.location"),
+        render: (request) => formatLocation(request, t),
+      },
+      {
+        key: "submitted",
+        header: t("requests.submitted"),
+        render: (request) => (
+          <time dateTime={request.createdAt}>
+            {formatDateTime(request.createdAt, language)}
+          </time>
+        ),
+      },
+    ],
+    [language, t],
+  );
 
   useEffect(() => {
     let active = true;
@@ -103,7 +111,7 @@ export function MyRequestsPage() {
           setError(
             caughtError instanceof Error
               ? caughtError.message
-              : "We couldn't load your maintenance requests.",
+              : "",
           );
         }
       })
@@ -122,69 +130,68 @@ export function MyRequestsPage() {
     <section className="requests-panel" aria-labelledby="my-requests-title">
       <div className="requests-heading">
         <div>
-          <p className="requests-heading__eyebrow">Maintenance requests</p>
-          <h1 id="my-requests-title">My Requests</h1>
+          <p className="requests-heading__eyebrow">{t("requests.eyebrow")}</p>
+          <h1 id="my-requests-title">{t("requests.title")}</h1>
         </div>
         {meta.total > 0 && (
           <p className="requests-total" role="status">
-            {meta.total} {meta.total === 1 ? "request" : "requests"}
+            {meta.total === 1
+              ? t("requests.one", { count: meta.total })
+              : t("requests.many", { count: meta.total })}
           </p>
         )}
       </div>
 
       {loading ? (
-        <p className="requests-state" role="status">Loading your requests...</p>
+        <p className="requests-state" role="status">{t("requests.loading")}</p>
       ) : error ? (
         <div className="requests-state requests-state--error" role="alert">
-          <p>{error}</p>
-          <button
+          <p>{error || t("requests.loadError")}</p>
+          <Button
+            variant="secondary"
             type="button"
-            className="requests-secondary-button"
             onClick={() => {
               setLoading(true);
               setError("");
               setRetryKey((current) => current + 1);
             }}
           >
-            Try again
-          </button>
+            {t("requests.tryAgain")}
+          </Button>
         </div>
       ) : requests.length === 0 && meta.total === 0 ? (
         <RequestEmptyState />
       ) : requests.length === 0 ? (
         <div className="requests-state requests-state--error" role="alert">
-          <p>The request service reported requests but returned none for this page.</p>
-          <button
+          <p>{t("requests.inconsistent")}</p>
+          <Button
+            variant="secondary"
             type="button"
-            className="requests-secondary-button"
             onClick={() => {
               setLoading(true);
               setError("");
               setRetryKey((current) => current + 1);
             }}
           >
-            Try again
-          </button>
+            {t("requests.tryAgain")}
+          </Button>
         </div>
       ) : (
         <>
-          <div className="requests-table" role="table" aria-label="My maintenance requests">
-            <div className="requests-table__header" role="row">
-              <span role="columnheader">Request</span>
-              <span role="columnheader">Status</span>
-              <span role="columnheader">Category</span>
-              <span role="columnheader">Location</span>
-              <span role="columnheader">Submitted</span>
-            </div>
-            {requests.map((request) => (
-              <RequestListRow key={request.id} request={request} />
-            ))}
-          </div>
+          <DataTable
+            ariaLabel={t("requests.tableLabel")}
+            columns={columns}
+            rows={requests}
+            getRowKey={(request) => request.id}
+            emptyMessage={t("requests.emptyText")}
+            loadingMessage={t("requests.loading")}
+            gridTemplateColumns={REQUEST_TABLE_COLUMNS}
+          />
 
-          <nav className="requests-pagination" aria-label="Request list pagination">
-            <button
+          <nav className="requests-pagination" aria-label={t("requests.pagination")}>
+            <Button
+              variant="secondary"
               type="button"
-              className="requests-secondary-button"
               disabled={meta.page <= 1}
               onClick={() => {
                 setLoading(true);
@@ -192,14 +199,14 @@ export function MyRequestsPage() {
                 setPage((current) => Math.max(1, current - 1));
               }}
             >
-              Previous
-            </button>
+              {t("requests.previous")}
+            </Button>
             <span aria-current="page">
-              Page {meta.page} of {meta.totalPages}
+              {t("requests.page", { page: meta.page, total: meta.totalPages })}
             </span>
-            <button
+            <Button
+              variant="secondary"
               type="button"
-              className="requests-secondary-button"
               disabled={meta.page >= meta.totalPages}
               onClick={() => {
                 setLoading(true);
@@ -207,8 +214,8 @@ export function MyRequestsPage() {
                 setPage((current) => current + 1);
               }}
             >
-              Next
-            </button>
+              {t("requests.next")}
+            </Button>
           </nav>
         </>
       )}

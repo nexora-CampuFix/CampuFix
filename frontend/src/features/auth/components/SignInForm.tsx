@@ -4,6 +4,7 @@ import type {
   RegistrationResult,
   SignInCredentials,
 } from "../types";
+import { useLanguage } from "../../../lib/LanguageContext";
 
 interface SignInFormProps {
   onSignIn?: (credentials: SignInCredentials) => Promise<void>;
@@ -16,6 +17,7 @@ type FieldErrors = Partial<Record<"displayName" | "email" | "password", string>>
 type RegistrationView = "form" | "check-email" | "account-created";
 
 function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormProps) {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState<RegistrationCredentials["role"]>("STUDENT");
@@ -34,23 +36,23 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
 
     const errors: FieldErrors = {};
     if (mode === "sign-up" && displayName.trim().length < 2) {
-      errors.displayName = "Enter at least 2 characters for your name.";
+      errors.displayName = t("auth.nameMin");
     } else if (mode === "sign-up" && displayName.trim().length > 100) {
-      errors.displayName = "Your name cannot exceed 100 characters.";
+      errors.displayName = t("auth.nameMax");
     }
 
     if (!email.trim()) {
-      errors.email = "Enter your university email address.";
+      errors.email = t("auth.emailRequired");
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      errors.email = "Enter a valid email address.";
+      errors.email = t("auth.emailInvalid");
     }
 
     if (!password) {
-      errors.password = "Enter your password.";
+      errors.password = t("auth.passwordRequired");
     } else if (mode === "sign-up" && password.length < 8) {
-      errors.password = "Password must be at least 8 characters.";
+      errors.password = t("auth.passwordMin");
     } else if (mode === "sign-up" && password.length > 128) {
-      errors.password = "Password cannot exceed 128 characters.";
+      errors.password = t("auth.passwordMax");
     }
 
     setFieldErrors(errors);
@@ -61,7 +63,7 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
     }
 
     if (mode === "sign-in" && !onSignIn) {
-      setFormError("Sign-in is not configured in this frontend yet.");
+      setFormError(t("auth.signInUnavailable"));
       return;
     }
 
@@ -88,8 +90,8 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
         error instanceof Error
           ? error.message
           : mode === "sign-up"
-            ? "We couldn't create your account. Please try again."
-            : "We couldn't sign you in. Please try again.",
+            ? t("auth.createFailed")
+            : t("auth.signInFailed"),
       );
     } finally {
       setIsSubmitting(false);
@@ -107,18 +109,17 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
   if (registrationView === "check-email") {
     return (
       <section className="sign-in-panel verification-state" aria-labelledby="check-email-title">
-        <p className="verification-state__eyebrow">Email confirmation required</p>
-        <h2 id="check-email-title">Check Your Email</h2>
+        <p className="verification-state__eyebrow">{t("auth.emailConfirmationRequired")}</p>
+        <h2 id="check-email-title">{t("auth.checkEmail")}</h2>
         <p>
-          A confirmation link is required for <strong>{registeredEmail}</strong>.
-          Use the link from Supabase email to confirm your address before signing in.
+          {t("auth.confirmationLink", { email: registeredEmail })}
         </p>
         <button
           className="sign-in-button"
           type="button"
           onClick={() => changeMode("sign-in")}
         >
-          Return to sign in
+          {t("auth.returnToSignIn")}
         </button>
       </section>
     );
@@ -127,17 +128,17 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
   if (registrationView === "account-created") {
     return (
       <section className="sign-in-panel verification-state" aria-labelledby="account-created-title">
-        <p className="verification-state__eyebrow">Registration complete</p>
-        <h2 id="account-created-title">Account Created</h2>
+        <p className="verification-state__eyebrow">{t("auth.registrationComplete")}</p>
+        <h2 id="account-created-title">{t("auth.accountCreated")}</h2>
         <p>
-          Your account for <strong>{registeredEmail}</strong> is ready. You can sign in now.
+          {t("auth.accountReady", { email: registeredEmail })}
         </p>
         <button
           className="sign-in-button"
           type="button"
           onClick={() => changeMode("sign-in")}
         >
-          Continue to sign in
+          {t("auth.continueToSignIn")}
         </button>
       </section>
     );
@@ -145,14 +146,14 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
 
   return (
     <form className="sign-in-panel" onSubmit={handleSubmit} noValidate>
-      <div className="auth-mode-toggle" role="group" aria-label="Account action">
+      <div className="auth-mode-toggle" role="group" aria-label={t("auth.accountAction")}>
         <button
           className="auth-mode-button"
           type="button"
           aria-pressed={mode === "sign-in"}
           onClick={() => changeMode("sign-in")}
         >
-          Sign in
+          {t("auth.signIn")}
         </button>
         <button
           className="auth-mode-button"
@@ -160,14 +161,14 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
           aria-pressed={mode === "sign-up"}
           onClick={() => changeMode("sign-up")}
         >
-          Sign up
+          {t("auth.signUp")}
         </button>
       </div>
-      <h2>{mode === "sign-in" ? "Sign in" : "Create your account"}</h2>
+      <h2>{mode === "sign-in" ? t("auth.signIn") : t("auth.createYourAccount")}</h2>
       {mode === "sign-up" && (
         <>
           <div className="form-field">
-            <label htmlFor="registration-name">Full name</label>
+            <label htmlFor="registration-name">{t("auth.fullName")}</label>
             <input
               id="registration-name"
               name="displayName"
@@ -187,7 +188,7 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
             )}
           </div>
           <div className="form-field">
-            <label htmlFor="registration-role">Account type</label>
+            <label htmlFor="registration-role">{t("auth.accountType")}</label>
             <select
               id="registration-role"
               name="role"
@@ -196,14 +197,14 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
                 setRole(event.target.value === "STAFF" ? "STAFF" : "STUDENT")
               }
             >
-              <option value="STUDENT">Student</option>
-              <option value="STAFF">Staff</option>
+              <option value="STUDENT">{t("auth.student")}</option>
+              <option value="STAFF">{t("auth.staff")}</option>
             </select>
           </div>
         </>
       )}
       <div className="form-field">
-        <label htmlFor="university-email">University email</label>
+        <label htmlFor="university-email">{t("auth.universityEmail")}</label>
         <input
           id="university-email"
           name="email"
@@ -223,7 +224,7 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
         )}
       </div>
       <div className="form-field">
-        <label htmlFor="account-password">Password</label>
+        <label htmlFor="account-password">{t("auth.password")}</label>
         <div className="password-input-wrap">
           <input
             id="account-password"
@@ -242,7 +243,7 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
             onClick={() => setShowPassword((isVisible) => !isVisible)}
             aria-pressed={showPassword}
           >
-            {showPassword ? "Hide" : "Show"}
+            {showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
           </button>
         </div>
         {fieldErrors.password && (
@@ -254,11 +255,11 @@ function SignInForm({ onSignIn, onSignUp, initialMode = "sign-in" }: SignInFormP
       <button className="sign-in-button" type="submit" disabled={isSubmitting}>
         {isSubmitting
           ? mode === "sign-in"
-            ? "Signing in..."
-            : "Creating account..."
+            ? t("auth.signingIn")
+            : t("auth.creatingAccount")
           : mode === "sign-in"
-            ? "Sign in"
-            : "Create account"}
+            ? t("auth.signIn")
+            : t("auth.createAccount")}
       </button>
       {formError && (
         <p className="form-error" role="alert">

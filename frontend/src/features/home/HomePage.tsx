@@ -4,6 +4,7 @@ import type {
   RegistrationResult,
   SignInCredentials,
 } from "../auth/types";
+import { useLanguage } from "../../lib/LanguageContext";
 
 interface HomePageProps {
   backendStatus: string;
@@ -18,16 +19,18 @@ export function HomePage({
   onSignUp,
   authMode = "sign-in",
 }: HomePageProps) {
+  const { t } = useLanguage();
+
   return (
     <main className="page-main">
-      <section className="hero" id="home" aria-label="CampuFix">
+      <section className="hero" id="home" aria-label={t("home.aria")}>
         <div className="hero-corner hero-corner--left" aria-hidden="true">
           <span className="corner-stripe--gold" />
           <span className="corner-stripe--blue" />
         </div>
         <img
           className="hero-logo"
-          src="/campufix%20logo.png"
+          src="/campufix-logo-white.png"
           alt="CampuFix — Report · Track · Resolve"
         />
         <div className="hero-corner hero-corner--right" aria-hidden="true">
@@ -37,14 +40,13 @@ export function HomePage({
       </section>
 
       <section className="intro" id="about">
-        <h1>Building a better campus, together.</h1>
+        <h1>{t("home.heading")}</h1>
         <p>
-          Report maintenance issues, track your requests and help create a safer,
-          more comfortable university environment. All in one place.
+          {t("home.description")}
         </p>
       </section>
 
-      <section aria-label="Sign in or sign up">
+      <section aria-label={t("home.auth")}>
         <SignInForm
           key={authMode}
           onSignIn={onSignIn}

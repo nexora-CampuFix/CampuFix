@@ -4,6 +4,7 @@ import SiteNavigation, {
   type ThemePreference,
 } from "./SiteNavigation";
 import type { UserRole } from "../features/profile/types";
+import { useLanguage } from "../lib/LanguageContext";
 
 interface ApplicationLayoutProps {
   theme: ThemePreference;
@@ -24,6 +25,8 @@ export function ApplicationLayout({
   onLogout,
   sidebar,
 }: ApplicationLayoutProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="application-layout">
       <SiteNavigation
@@ -44,7 +47,7 @@ export function ApplicationLayout({
         <div className="application-container">
           {sidebar ? (
             <div className="application-grid">
-              <aside className="application-sidebar" aria-label="Page sidebar">
+              <aside className="application-sidebar" aria-label={t("nav.pageSidebar")}>
                 {sidebar}
               </aside>
               <div className="application-content">

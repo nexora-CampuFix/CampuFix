@@ -16,6 +16,7 @@ import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { registerAccount } from "./features/auth/api/authApi";
 import type { SignInCredentials } from "./features/auth/types";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
+import { AdminDashboardPage } from "./features/dashboard/AdminDashboardPage";
 import { HomePage } from "./features/home/HomePage";
 import ProfilePage from "./features/profile/ProfilePage";
 import { approvedRoles } from "./features/profile/types";
@@ -23,6 +24,7 @@ import { getBackendHealth } from "./lib/healthApi";
 import { EmailVerificationPage } from "./features/auth/components/EmailVerificationPage";
 import { MyRequestsPage } from "./features/requests/components/MyRequestsPage";
 import { RequestDetailPage } from "./features/requests/components/RequestDetailPage";
+import { LanguageProvider, useLanguage } from "./lib/LanguageContext";
 
 function getSavedTheme(): ThemePreference {
   return localStorage.getItem("campufix-theme") === "dark" ? "dark" : "light";
@@ -30,10 +32,11 @@ function getSavedTheme(): ThemePreference {
 
 function AppRoutes() {
   const [theme, setTheme] = useState<ThemePreference>(getSavedTheme);
-  const [backendStatus, setBackendStatus] = useState("Connecting...");
+  const [backendStatus, setBackendStatus] = useState<"connecting" | "connected" | "unavailable">("connecting");
   const [logoutError, setLogoutError] = useState("");
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { session, profile, signIn, signOut } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -43,11 +46,11 @@ function AppRoutes() {
 
   useEffect(() => {
     getBackendHealth()
-      .then((data) => {
-        setBackendStatus(data.message);
+      .then(() => {
+        setBackendStatus("connected");
       })
       .catch(() => {
-        setBackendStatus("Cannot connect to CampuFix Backend");
+        setBackendStatus("unavailable");
       });
   }, []);
 
@@ -80,6 +83,13 @@ function AppRoutes() {
   const onThemeChange = () =>
     setTheme((currentTheme) => currentTheme === "light" ? "dark" : "light");
   const onLogout = () => void handleLogout();
+  const backendStatusMessage = t(
+    backendStatus === "connecting"
+      ? "backend.connecting"
+      : backendStatus === "connected"
+        ? "backend.connected"
+        : "backend.unavailable",
+  );
 
   return (
     <div className="app-shell" data-theme={theme}>
@@ -100,7 +110,7 @@ function AppRoutes() {
             path="/"
             element={
               <HomePage
-                backendStatus={backendStatus}
+                backendStatus={backendStatusMessage}
                 onSignIn={handleSignIn}
                 onSignUp={registerAccount}
               />
@@ -110,7 +120,7 @@ function AppRoutes() {
             path="/login"
             element={
               <HomePage
-                backendStatus={backendStatus}
+                backendStatus={backendStatusMessage}
                 onSignIn={handleSignIn}
                 onSignUp={registerAccount}
               />
@@ -120,7 +130,7 @@ function AppRoutes() {
             path="/register"
             element={
               <HomePage
-                backendStatus={backendStatus}
+                backendStatus={backendStatusMessage}
                 onSignIn={handleSignIn}
                 onSignUp={registerAccount}
                 authMode="sign-up"
@@ -150,6 +160,9 @@ function AppRoutes() {
           >
             <Route path="/app" element={<DashboardPage />} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
+              <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+            </Route>
           </Route>
         </Route>
         <Route element={<ProtectedRoute allowedRoles={["STUDENT", "STAFF"]} />}>
@@ -212,9 +225,11 @@ function PublicLayout({
 function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <LanguageProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </LanguageProvider>
     </BrowserRouter>
   );
 }

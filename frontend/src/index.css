@@ -8,24 +8,32 @@
 }
 
 :root {
-  --campufix-navy: #14263d;
-  --campufix-gold: #c5a059;
-  --campufix-baby-blue: #89cff0;
+  --campufix-navy: #08152f;
+  --campufix-gold: #d8b56d;
+  --campufix-baby-blue: #4f9bdc;
   --campufix-white: #ffffff;
-  --campufix-page-background: var(--campufix-white);
+  --campufix-page-background: #f5f7fa;
   --campufix-surface: var(--campufix-white);
   --campufix-text-primary: var(--campufix-navy);
-  --campufix-text-secondary: #4b5c70;
+  --campufix-text-secondary: #455873;
   --campufix-input-background: var(--campufix-white);
-  --campufix-blue-dark: #203b5a;
-  --campufix-border: #aeb9c4;
-  --campufix-placeholder: #778596;
+  --campufix-blue-dark: #102b59;
+  --campufix-border: #bcc8d5;
+  --campufix-placeholder: #6d7f93;
   --campufix-danger: #a13737;
   --campufix-success: #267343;
-  --campufix-success-dark: #8ed3a8;
-  --campufix-dark-page: #101d2c;
+  --campufix-success-dark: #a3d5c8;
+  --campufix-dark-page: #08152f;
+  --campufix-dark-surface: #0b2148;
   --campufix-dark-text: #f5f7fa;
-  --campufix-dark-text-secondary: #c5d0dc;
+  --campufix-dark-text-secondary: #c4c9dc;
+  --campufix-dark-input: #091b39;
+  --campufix-dark-border: #49627c;
+  --campufix-dark-placeholder: #a7b5c5;
+  --campufix-dark-danger: #f3a5a5;
+  --campufix-background-glow: rgb(16 43 89 / 3%);
+  --campufix-edge-glow: rgb(8 21 47 / 11%);
+  --campufix-edge-glow-soft: rgb(8 21 47 / 4%);
   font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
   font-size: 16px;
   font-synthesis: none;
@@ -40,10 +48,18 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --campufix-page-background: var(--campufix-dark-page);
-  --campufix-surface: var(--campufix-navy);
+  --campufix-surface: var(--campufix-dark-surface);
+  --campufix-baby-blue: #72c2ee;
   --campufix-text-primary: var(--campufix-dark-text);
   --campufix-text-secondary: var(--campufix-dark-text-secondary);
-  --campufix-input-background: var(--campufix-dark-page);
+  --campufix-input-background: var(--campufix-dark-input);
+  --campufix-border: var(--campufix-dark-border);
+  --campufix-placeholder: var(--campufix-dark-placeholder);
+  --campufix-danger: var(--campufix-dark-danger);
+  --campufix-success: var(--campufix-success-dark);
+  --campufix-background-glow: rgb(16 43 89 / 8%);
+  --campufix-edge-glow: rgb(255 255 255 / 28%);
+  --campufix-edge-glow-soft: rgb(255 255 255 / 11%);
   background: var(--campufix-page-background);
 }
 

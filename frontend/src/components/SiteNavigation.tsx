@@ -3,6 +3,7 @@ import {
   approvedRoles,
   type UserRole,
 } from "../features/profile/types";
+import { useLanguage, type TranslationKey } from "../lib/LanguageContext";
 
 interface SiteNavigationProps {
   variant?: "public" | "application";
@@ -16,21 +17,20 @@ interface SiteNavigationProps {
 
 export type ThemePreference = "light" | "dark";
 
-const navigationLinks = [
-  { label: "Home", href: "#home" },
-  { label: "About Us", href: "#about" },
-  { label: "How It Works", href: "#how-it-works" },
-  { label: "Contact", href: "#contact" },
+const navigationLinks: { label: TranslationKey; href: string }[] = [
+  { label: "nav.home", href: "#home" },
+  { label: "nav.howItWorks", href: "#how-it-works" },
 ];
 
 const applicationNavigationLinks: {
-  label: string;
+  label: TranslationKey;
   to: string;
   roles: readonly UserRole[];
 }[] = [
-  { label: "Dashboard", to: "/app", roles: approvedRoles },
-  { label: "My Requests", to: "/requests", roles: ["STUDENT", "STAFF"] },
-  { label: "Profile", to: "/profile", roles: approvedRoles },
+  { label: "nav.dashboard", to: "/admin/dashboard", roles: ["ADMIN"] },
+  { label: "nav.dashboard", to: "/app", roles: ["STUDENT", "STAFF", "TECHNICIAN"] },
+  { label: "nav.myRequests", to: "/requests", roles: ["STUDENT", "STAFF"] },
+  { label: "nav.profile", to: "/profile", roles: approvedRoles },
 ];
 
 function SiteNavigation({
@@ -43,20 +43,21 @@ function SiteNavigation({
   onLogout,
 }: SiteNavigationProps) {
   const location = useLocation();
+  const { language, setLanguage, t } = useLanguage();
   const isApplicationNavigation = variant === "application";
 
   return (
     <header className="site-header">
       {isApplicationNavigation ? (
-        <Link className="site-brand" to="/app" aria-label="CampuFix dashboard">
+        <Link className="site-brand" to="/app" aria-label={t("nav.brandDashboard")}>
           Campu<span>Fix</span>
         </Link>
       ) : (
-        <a className="site-brand" href="#home" aria-label="CampuFix home">
+        <a className="site-brand" href="#home" aria-label={t("nav.brandHome")}>
           Campu<span>Fix</span>
         </a>
       )}
-      <nav className="site-nav" aria-label="Main navigation">
+      <nav className="site-nav" aria-label={t("nav.main")}>
         <ul className="site-nav-list">
           {isApplicationNavigation
             ? applicationNavigationLinks
@@ -64,21 +65,21 @@ function SiteNavigation({
                 .map(({ label, to }) => (
                   <li key={to}>
                     <Link to={to} aria-current={location.pathname === to ? "page" : undefined}>
-                      {label}
+                      {t(label)}
                     </Link>
                   </li>
                 ))
             : navigationLinks.map(({ label, href }) => (
                 <li key={label}>
-                  <a href={href} aria-current={label === "Home" ? "page" : undefined}>
-                    {label}
+                  <a href={href} aria-current={label === "nav.home" ? "page" : undefined}>
+                    {t(label)}
                   </a>
                 </li>
               ))}
           {!isApplicationNavigation && isAuthenticated && (
             <li>
               <Link to="/profile" aria-current={location.pathname === "/profile" ? "page" : undefined}>
-                Profile
+                {t("nav.profile")}
               </Link>
             </li>
           )}
@@ -92,14 +93,14 @@ function SiteNavigation({
             onClick={onLogout}
             disabled={isLoggingOut}
           >
-            {isLoggingOut ? "Signing out..." : "Log out"}
+            {isLoggingOut ? t("nav.signingOut") : t("nav.logout")}
           </button>
         )}
         <button
           className="theme-toggle"
           type="button"
           onClick={onThemeChange}
-          aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+          aria-label={t(theme === "light" ? "theme.switchToDark" : "theme.switchToLight")}
           aria-pressed={theme === "dark"}
         >
           {theme === "light" ? (
@@ -113,9 +114,18 @@ function SiteNavigation({
             </svg>
           )}
           <span className="theme-toggle-label">
-            {theme === "light" ? "Dark mode" : "Light mode"}
+            {theme === "light" ? t("theme.darkMode") : t("theme.lightMode")}
           </span>
         </button>
+        <select
+          className="language-toggle"
+          aria-label={t("language.label")}
+          value={language}
+          onChange={(event) => setLanguage(event.target.value === "tr" ? "tr" : "en")}
+        >
+          <option value="en">EN</option>
+          <option value="tr">TR</option>
+        </select>
       </div>
     </header>
   );

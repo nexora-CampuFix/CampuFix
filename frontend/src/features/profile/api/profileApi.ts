@@ -50,6 +50,7 @@ async function requestProfile(
     !isRecord(payload) ||
     !isRecord(payload.data) ||
     !isRecord(payload.data.user) ||
+    typeof payload.data.user.id !== "string" ||
     typeof payload.data.user.email !== "string" ||
     typeof payload.data.user.displayName !== "string" ||
     !isUserRole(payload.data.user.role)
@@ -58,6 +59,7 @@ async function requestProfile(
   }
 
   return {
+    id: payload.data.user.id,
     email: payload.data.user.email,
     displayName: payload.data.user.displayName,
     role: payload.data.user.role,
