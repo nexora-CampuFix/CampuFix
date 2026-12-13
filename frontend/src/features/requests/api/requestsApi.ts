@@ -13,18 +13,20 @@ function getApiBaseUrl(): string {
     : (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000");
 }
 
+const REQUEST_STATUS_SET = new Set<string>([
+  "SUBMITTED",
+  "UNDER_REVIEW",
+  "APPROVED",
+  "ASSIGNED",
+  "IN_PROGRESS",
+  "RESOLVED",
+  "CLOSED",
+  "REJECTED",
+  "CANCELLED",
+]);
+
 function isRequestStatus(value: unknown): value is MaintenanceRequestStatus {
-  return [
-    "SUBMITTED",
-    "UNDER_REVIEW",
-    "APPROVED",
-    "ASSIGNED",
-    "IN_PROGRESS",
-    "RESOLVED",
-    "CLOSED",
-    "REJECTED",
-    "CANCELLED",
-  ].includes(typeof value === "string" ? value : "");
+  return typeof value === "string" && REQUEST_STATUS_SET.has(value);
 }
 
 function isValidMaintenanceRequest(
@@ -92,6 +94,7 @@ export async function listMaintenanceRequests(
   accessToken: string,
   page: number,
   limit: number,
+  signal?: AbortSignal,
 ): Promise<{ requests: MaintenanceRequest[]; meta: MaintenanceRequestListMeta }> {
   const params = new URLSearchParams({
     page: String(page),
@@ -103,6 +106,7 @@ export async function listMaintenanceRequests(
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
+      signal,
     },
   );
   const payload = await parseApiJson(response, "The request list failed");

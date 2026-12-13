@@ -1,6 +1,7 @@
+import { memo } from "react";
 import { useLanguage } from "../../../lib/LanguageContext";
 
-export function RequestEmptyState() {
+export const RequestEmptyState = memo(function RequestEmptyState() {
   const { t } = useLanguage();
 
   return (
@@ -15,4 +16,4 @@ export function RequestEmptyState() {
       <p>{t("requests.emptyText")}</p>
     </section>
   );
-}
+});

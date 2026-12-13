@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useLanguage, type TranslationKey } from "../../lib/LanguageContext";
 import type { MaintenanceRequestStatus } from "../../features/requests/types";
 
@@ -19,7 +20,11 @@ export interface StatusBadgeProps {
   className?: string;
 }
 
-export function StatusBadge({ status, label, className = "" }: StatusBadgeProps) {
+export const StatusBadge = memo(function StatusBadge({
+  status,
+  label,
+  className = "",
+}: StatusBadgeProps) {
   const { t } = useLanguage();
   const normalizedStatus = status.trim().toUpperCase();
   const translationKey = statusTranslationKeys[normalizedStatus as MaintenanceRequestStatus];
@@ -35,4 +40,4 @@ export function StatusBadge({ status, label, className = "" }: StatusBadgeProps)
       {displayLabel}
     </span>
   );
-}
+});

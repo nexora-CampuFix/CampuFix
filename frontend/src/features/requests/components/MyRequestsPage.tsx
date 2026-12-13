@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { listMaintenanceRequests } from "../api/requestsApi";
@@ -16,15 +16,33 @@ const PAGE_SIZE = 25;
 const REQUEST_TABLE_COLUMNS =
   "minmax(180px, 1.4fr) minmax(110px, 0.8fr) minmax(120px, 0.9fr) minmax(180px, 1.4fr) minmax(150px, 0.9fr)";
 
+const dateTimeFormatters: Record<"en" | "tr", Intl.DateTimeFormat> = {
+  en: new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }),
+  tr: new Intl.DateTimeFormat("tr-TR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }),
+};
+
+interface RequestTableRow {
+  request: MaintenanceRequest;
+  locationText: string;
+  formattedCreatedAt: string;
+}
+
+function getRequestRowKey(row: RequestTableRow): string {
+  return row.request.id;
+}
+
 function formatDateTime(value: string, language: "en" | "tr"): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return value;
   }
-  return new Intl.DateTimeFormat(language === "tr" ? "tr-TR" : "en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
+  return dateTimeFormatters[language].format(date);
 }
 
 function formatLocation(
@@ -54,13 +72,23 @@ export function MyRequestsPage() {
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
 
-  const columns = useMemo<DataTableColumn<MaintenanceRequest>[]>(
+  const tableRows = useMemo<RequestTableRow[]>(
+    () =>
+      requests.map((request) => ({
+        request,
+        locationText: formatLocation(request, t),
+        formattedCreatedAt: formatDateTime(request.createdAt, language),
+      })),
+    [requests, language, t],
+  );
+
+  const columns = useMemo<DataTableColumn<RequestTableRow>[]>(
     () => [
       {
         key: "request",
         header: t("requests.request"),
         className: "requests-row__request",
-        render: (request) => (
+        render: ({ request }) => (
           <Link className="requests-row__link" to={`/requests/${request.id}`}>
             <strong>{request.requestNumber}</strong>
             <span>{request.title}</span>
@@ -70,61 +98,91 @@ export function MyRequestsPage() {
       {
         key: "status",
         header: t("requests.status"),
-        render: (request) => <StatusBadge status={request.status} />,
+        render: ({ request }) => <StatusBadge status={request.status} />,
       },
       {
         key: "category",
         header: t("requests.category"),
-        render: (request) => request.category.name,
+        render: ({ request }) => request.category.name,
       },
       {
         key: "location",
         header: t("requests.location"),
-        render: (request) => formatLocation(request, t),
+        render: ({ locationText }) => locationText,
       },
       {
         key: "submitted",
         header: t("requests.submitted"),
-        render: (request) => (
-          <time dateTime={request.createdAt}>
-            {formatDateTime(request.createdAt, language)}
-          </time>
+        render: ({ request, formattedCreatedAt }) => (
+          <time dateTime={request.createdAt}>{formattedCreatedAt}</time>
         ),
       },
     ],
-    [language, t],
+    [t],
   );
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     void getAccessToken()
-      .then((accessToken) => listMaintenanceRequests(accessToken, page, PAGE_SIZE))
+      .then((accessToken) => {
+        if (controller.signal.aborted) {
+          return null;
+        }
+        return listMaintenanceRequests(
+          accessToken,
+          page,
+          PAGE_SIZE,
+          controller.signal,
+        );
+      })
       .then((result) => {
-        if (active) {
+        if (result && !controller.signal.aborted) {
           setRequests(result.requests);
           setMeta(result.meta);
         }
       })
       .catch((caughtError: unknown) => {
-        if (active) {
-          setError(
-            caughtError instanceof Error
-              ? caughtError.message
-              : "",
-          );
+        if (
+          controller.signal.aborted ||
+          (caughtError instanceof DOMException && caughtError.name === "AbortError")
+        ) {
+          return;
         }
+        setError(
+          caughtError instanceof Error
+            ? caughtError.message
+            : "",
+        );
       })
       .finally(() => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setLoading(false);
         }
       });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [getAccessToken, page, retryKey]);
+
+  const handleRetry = useCallback(() => {
+    setLoading(true);
+    setError("");
+    setRetryKey((current) => current + 1);
+  }, []);
+
+  const handlePreviousPage = useCallback(() => {
+    setLoading(true);
+    setError("");
+    setPage((current) => Math.max(1, current - 1));
+  }, []);
+
+  const handleNextPage = useCallback(() => {
+    setLoading(true);
+    setError("");
+    setPage((current) => current + 1);
+  }, []);
 
   return (
     <section className="requests-panel" aria-labelledby="my-requests-title">
@@ -150,11 +208,7 @@ export function MyRequestsPage() {
           <Button
             variant="secondary"
             type="button"
-            onClick={() => {
-              setLoading(true);
-              setError("");
-              setRetryKey((current) => current + 1);
-            }}
+            onClick={handleRetry}
           >
             {t("requests.tryAgain")}
           </Button>
@@ -167,11 +221,7 @@ export function MyRequestsPage() {
           <Button
             variant="secondary"
             type="button"
-            onClick={() => {
-              setLoading(true);
-              setError("");
-              setRetryKey((current) => current + 1);
-            }}
+            onClick={handleRetry}
           >
             {t("requests.tryAgain")}
           </Button>
@@ -181,8 +231,8 @@ export function MyRequestsPage() {
           <DataTable
             ariaLabel={t("requests.tableLabel")}
             columns={columns}
-            rows={requests}
-            getRowKey={(request) => request.id}
+            rows={tableRows}
+            getRowKey={getRequestRowKey}
             emptyMessage={t("requests.emptyText")}
             loadingMessage={t("requests.loading")}
             gridTemplateColumns={REQUEST_TABLE_COLUMNS}
@@ -193,11 +243,7 @@ export function MyRequestsPage() {
               variant="secondary"
               type="button"
               disabled={meta.page <= 1}
-              onClick={() => {
-                setLoading(true);
-                setError("");
-                setPage((current) => Math.max(1, current - 1));
-              }}
+              onClick={handlePreviousPage}
             >
               {t("requests.previous")}
             </Button>
@@ -208,11 +254,7 @@ export function MyRequestsPage() {
               variant="secondary"
               type="button"
               disabled={meta.page >= meta.totalPages}
-              onClick={() => {
-                setLoading(true);
-                setError("");
-                setPage((current) => current + 1);
-              }}
+              onClick={handleNextPage}
             >
               {t("requests.next")}
             </Button>

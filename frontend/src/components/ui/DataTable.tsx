@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 
 export interface DataTableColumn<Row> {
   key: string;
@@ -21,7 +21,35 @@ export interface DataTableProps<Row> {
   className?: string;
 }
 
-export function DataTable<Row>({
+interface DataTableRowProps<Row> {
+  row: Row;
+  index: number;
+  columns: readonly DataTableColumn<Row>[];
+  renderRowActions?: (row: Row) => ReactNode;
+}
+
+function DataTableRowInner<Row>({
+  row,
+  index,
+  columns,
+  renderRowActions,
+}: DataTableRowProps<Row>) {
+  return (
+    <article className="requests-row" role="row">
+      {columns.map((column) => (
+        <div role="cell" key={column.key} className={column.className}>
+          <span className="requests-mobile-label">{column.header}</span>
+          {column.render(row, index)}
+        </div>
+      ))}
+      {renderRowActions && <div role="cell">{renderRowActions(row)}</div>}
+    </article>
+  );
+}
+
+const DataTableRow = memo(DataTableRowInner) as typeof DataTableRowInner;
+
+function DataTableInner<Row>({
   ariaLabel,
   columns,
   rows,
@@ -36,6 +64,10 @@ export function DataTable<Row>({
 }: DataTableProps<Row>) {
   const columnCount = columns.length + (renderRowActions ? 1 : 0);
   const columnLayout = gridTemplateColumns ?? `repeat(${columnCount}, minmax(0, 1fr))`;
+  const tableStyle = useMemo<CSSProperties>(
+    () => ({ "--ui-data-table-columns": columnLayout }) as CSSProperties,
+    [columnLayout],
+  );
 
   if (loading) {
     return <p className="requests-state" role="status">{loadingMessage}</p>;
@@ -50,7 +82,7 @@ export function DataTable<Row>({
       className={`requests-table ui-data-table ${className}`.trim()}
       role="table"
       aria-label={ariaLabel}
-      style={{ "--ui-data-table-columns": columnLayout } as React.CSSProperties}
+      style={tableStyle}
     >
       <div className="requests-table__header" role="row">
         {columns.map((column) => (
@@ -63,16 +95,16 @@ export function DataTable<Row>({
         )}
       </div>
       {rows.map((row, index) => (
-        <article className="requests-row" role="row" key={getRowKey(row, index)}>
-          {columns.map((column) => (
-            <div role="cell" key={column.key} className={column.className}>
-              <span className="requests-mobile-label">{column.header}</span>
-              {column.render(row, index)}
-            </div>
-          ))}
-          {renderRowActions && <div role="cell">{renderRowActions(row)}</div>}
-        </article>
+        <DataTableRow
+          key={getRowKey(row, index)}
+          row={row}
+          index={index}
+          columns={columns}
+          renderRowActions={renderRowActions}
+        />
       ))}
     </div>
   );
 }
+
+export const DataTable = memo(DataTableInner) as typeof DataTableInner;
