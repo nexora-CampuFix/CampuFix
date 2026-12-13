@@ -1018,7 +1018,7 @@ export async function rejectMaintenanceRequest(
 }
 
 /**
- * Administrative action: Sets or updates the priority (`LOW | MEDIUM | HIGH | URGENT`)
+ * Administrative action: Sets or updates the priority (`LOW | MEDIUM | HIGH`)
  * of an active maintenance request.
  */
 export async function updateMaintenanceRequestPriority(

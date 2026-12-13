@@ -350,21 +350,21 @@ describe("CampuFix - P09 Frontend API Integration (Role-Based Screens, Forms, Wo
       const priorityRes = await request(app)
         .patch(`/api/v1/requests/${requestId}/priority`)
         .set("Authorization", `Bearer ${adminActor.token}`)
-        .send({ priority: RequestPriority.HIGH });
+        .send({ priority: RequestPriority.LOW });
       expect(priorityRes.status).toBe(200);
-      expect(priorityRes.body.data.request.priority).toBe(RequestPriority.HIGH);
+      expect(priorityRes.body.data.request.priority).toBe(RequestPriority.LOW);
 
       const approveRes = await request(app)
         .post(`/api/v1/requests/${requestId}/approve`)
         .set("Authorization", `Bearer ${adminActor.token}`)
         .send({
           note: "Approved for immediate technician dispatch",
-          priority: RequestPriority.URGENT
+          priority: RequestPriority.HIGH
         });
       expect(approveRes.status).toBe(200);
       expect(approveRes.body.data.request.status).toBe(RequestStatus.APPROVED);
       expect(approveRes.body.data.request.priority).toBe(
-        RequestPriority.URGENT
+        RequestPriority.HIGH
       );
 
       const assignRes = await request(app)

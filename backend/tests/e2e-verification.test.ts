@@ -684,7 +684,7 @@ describe("CampuFix - P10 End-to-End Verification and Security Suite", () => {
       await request(app)
         .post(`/api/v1/requests/${reassignRequestId}/approve`)
         .set("Authorization", `Bearer ${adminAccount.accessToken}`)
-        .send({ priority: RequestPriority.URGENT });
+        .send({ priority: RequestPriority.HIGH });
       await request(app)
         .post(`/api/v1/requests/${reassignRequestId}/assign`)
         .set("Authorization", `Bearer ${adminAccount.accessToken}`)

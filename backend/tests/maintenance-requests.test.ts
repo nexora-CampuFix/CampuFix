@@ -462,7 +462,7 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
             displayName: studentB.displayName
           },
           status: RequestStatus.APPROVED,
-          priority: RequestPriority.URGENT,
+          priority: RequestPriority.HIGH,
           assignedTechnicianId: tech1.id
         });
 

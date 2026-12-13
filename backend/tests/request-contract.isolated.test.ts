@@ -43,7 +43,7 @@ describe("SCRUM-56 Isolated Request API & DB Contract Verification", () => {
       // Forbidden fields that must be stripped by Zod
       requesterId: VALID_UUID_4,
       status: RequestStatus.APPROVED,
-      priority: RequestPriority.URGENT
+      priority: RequestPriority.HIGH
     });
 
     expect(parsed).toEqual({
@@ -93,8 +93,17 @@ describe("SCRUM-56 Isolated Request API & DB Contract Verification", () => {
       assignTechnicianSchema.parse({ technicianId: VALID_UUID_1 }).technicianId
     ).toBe(VALID_UUID_1);
     expect(
-      updateRequestPrioritySchema.parse({ priority: RequestPriority.URGENT }).priority
-    ).toBe(RequestPriority.URGENT);
+      updateRequestPrioritySchema.parse({ priority: RequestPriority.HIGH }).priority
+    ).toBe(RequestPriority.HIGH);
+    expect(
+      updateRequestPrioritySchema.safeParse({ priority: "URGENT" }).success
+    ).toBe(false);
+    expect(
+      approveMaintenanceRequestSchema.safeParse({ priority: "URGENT" }).success
+    ).toBe(false);
+    expect(
+      listRequestsQuerySchema.safeParse({ priority: "URGENT" }).success
+    ).toBe(false);
     expect(
       resolveMaintenanceRequestSchema.safeParse({ resolutionNotes: "" }).success
     ).toBe(false);

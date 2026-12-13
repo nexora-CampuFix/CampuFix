@@ -73,7 +73,6 @@ components:
         - LOW
         - MEDIUM
         - HIGH
-        - URGENT
 
     RequestStatus:
       type: string

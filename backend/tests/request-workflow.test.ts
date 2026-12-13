@@ -309,12 +309,11 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
       expect(approveRes.status).toBe(200);
       expect(approveRes.body.data.request.status).toBe(RequestStatus.APPROVED);
 
-      // Step 4: Admin sets priority (LOW -> URGENT)
+      // Step 4: Admin sets priority (LOW -> HIGH)
       for (const prio of [
         RequestPriority.LOW,
         RequestPriority.MEDIUM,
-        RequestPriority.HIGH,
-        RequestPriority.URGENT
+        RequestPriority.HIGH
       ]) {
         const prioRes = await request(app)
           .patch(`/api/v1/requests/${requestId}/priority`)
@@ -520,7 +519,7 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
       expect(studentDetailRes.body.data.request).toMatchObject({
         id: requestId,
         status: RequestStatus.RESOLVED,
-        priority: RequestPriority.URGENT,
+        priority: RequestPriority.HIGH,
         resolutionNotes:
           "Replaced faulty starter capacitor and verified cooling output at 18C."
       });

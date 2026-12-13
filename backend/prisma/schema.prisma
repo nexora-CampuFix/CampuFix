@@ -36,7 +36,6 @@ enum RequestPriority {
   LOW
   MEDIUM
   HIGH
-  URGENT
 }
 
 model UserProfile {

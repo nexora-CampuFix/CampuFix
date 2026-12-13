@@ -36,7 +36,7 @@ University campuses generate a steady stream of facility issues across buildings
 | Perspective | Role in the System |
 | :--- | :--- |
 | 🎓 **Students & Staff** | Submit maintenance tickets with exact `Campus → Block → Floor → Room` locations, attach verified photo evidence, cancel own tickets before admin approval or technician assignment, sign in with email/password or Google OAuth, and track ticket progress in real time. |
-| 🛡️ **Administrators** | Review incoming requests, assign priority levels (`LOW`–`URGENT`), approve or reject submissions, dispatch or reassign technicians, manage campus reference data, and audit system activity. |
+| 🛡️ **Administrators** | Review incoming requests, assign priority levels (`LOW`–`HIGH`), approve or reject submissions, dispatch or reassign technicians, manage campus reference data, and audit system activity. |
 | 🔧 **Technicians** | Work from a focused queue of assigned repairs with clear location details, attachments, and resolution notes—**without ever seeing the reporter's personal identity**. |
 
 ---
@@ -112,7 +112,7 @@ stateDiagram-v2
 | **`STUDENT`** | Public self-registration or Google OAuth | Submit requests, upload/replace/delete attachments and cancel own tickets (only before approval/assignment), track progress | Can view and manage **only their own** submitted requests |
 | **`STAFF`** | Public self-registration | Submit requests, upload/replace/delete attachments and cancel own tickets (only before approval/assignment), track progress | Can view and manage **only their own** submitted requests |
 | **`TECHNICIAN`** | Admin-only email invitation | View assigned tickets, start work, resolve with resolution notes | **Strict reporter isolation:** never receives reporter ID, name, or email in any endpoint or history |
-| **`ADMIN`** | Guarded CLI bootstrap or Admin invitation | Triage, prioritize (`LOW`–`URGENT`), approve/reject, assign/reassign technicians, manage users & reference data, inspect audit logs | Full operational and audit visibility |
+| **`ADMIN`** | Guarded CLI bootstrap or Admin invitation | Triage, prioritize (`LOW`–`HIGH`), approve/reject, assign/reassign technicians, manage users & reference data, inspect audit logs | Full operational and audit visibility |
 
 ---
 
