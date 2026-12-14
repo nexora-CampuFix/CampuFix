@@ -57,6 +57,3 @@ Thumbs.db
 # Local private attachment storage
 backend/storage/
 storage/
-
-# Local implementation notes
-IMAGE_UPLOAD_IMPLEMENTATION_GUIDE.md
