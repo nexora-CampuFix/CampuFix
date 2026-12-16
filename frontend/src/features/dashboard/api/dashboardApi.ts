@@ -10,7 +10,7 @@ const requestStatuses: readonly MaintenanceRequestStatus[] = [
   "RESOLVED",
   "REJECTED",
   "CANCELLED",
-  "CLOSED",
+  
 ];
 
 export interface AdminDashboardOverview {
