@@ -30,6 +30,9 @@ const prismaMock = vi.hoisted(() => ({
   requestAttachment: {
     findFirst: vi.fn()
   },
+  userProfile: {
+    findUnique: vi.fn()
+  },
   $transaction: vi.fn()
 }));
 
@@ -51,6 +54,11 @@ import {
   uploadRequestAttachments
 } from "../src/modules/maintenance-requests/maintenance-request.attachments.js";
 import { createApp } from "../src/app.js";
+import {
+  resetTokenVerifier,
+  setTokenVerifier
+} from "../src/modules/auth/auth.service.js";
+import type { User } from "@supabase/supabase-js";
 
 const REQUEST_ID = "11111111-1111-4111-8111-111111111111";
 const ATTACHMENT_ID = "22222222-2222-4222-8222-222222222222";
@@ -624,6 +632,51 @@ describe("SCRUM-32 & Item 37: Isolated Private Attachment Storage, Decoding, Lif
           contentBase64: VALID_PNG.toString("base64")
         });
       expect(putRes.status).toBe(401);
+    });
+
+    it("streams attachments with non-ASCII/Turkish filenames using safe RFC 5987 Content-Disposition and private no-store caching", async () => {
+      const storageKey = `${REQUEST_ID}_turkish.png`;
+      await mem.storage.save(storageKey, VALID_PNG);
+
+      prismaMock.userProfile.findUnique.mockResolvedValueOnce(ownerStudent);
+      prismaMock.maintenanceRequest.findUnique.mockResolvedValueOnce({
+        id: REQUEST_ID,
+        requesterId: OWNER_ID,
+        assignedTechnicianId: ASSIGNED_TECH_ID
+      });
+      prismaMock.requestAttachment.findFirst.mockResolvedValueOnce({
+        id: ATTACHMENT_ID,
+        requestId: REQUEST_ID,
+        uploaderId: OWNER_ID,
+        originalName: "arızalı_ışık_fotoğraf.png",
+        mimeType: "image/png",
+        sizeBytes: VALID_PNG.length,
+        storageKey,
+        createdAt: new Date("2026-12-16T10:00:00.000Z")
+      });
+
+      setTokenVerifier({
+        verifyToken: async () =>
+          ({ id: ownerStudent.authUserId, email: ownerStudent.email }) as User
+      });
+
+      try {
+        const app = createApp();
+        const res = await request(app)
+          .get(`/api/v1/requests/${REQUEST_ID}/attachments/${ATTACHMENT_ID}`)
+          .set("Authorization", "Bearer owner-token");
+
+        expect(res.status).toBe(200);
+        expect(res.headers["content-type"]).toContain("image/png");
+        expect(res.headers["cache-control"]).toBe("private, no-store");
+        expect(res.headers["x-content-type-options"]).toBe("nosniff");
+        expect(res.headers["content-disposition"]).toBe(
+          `inline; filename="ar_zal_____k_foto_raf.png"; filename*=UTF-8''ar%C4%B1zal%C4%B1_%C4%B1%C5%9F%C4%B1k_foto%C4%9Fraf.png`
+        );
+        expect(Buffer.from(res.body).equals(VALID_PNG)).toBe(true);
+      } finally {
+        resetTokenVerifier();
+      }
     });
   });
 
