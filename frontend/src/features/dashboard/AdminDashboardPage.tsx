@@ -26,7 +26,7 @@ const statusOrder: readonly MaintenanceRequestStatus[] = [
   "RESOLVED",
   "REJECTED",
   "CANCELLED",
-  "CLOSED",
+ 
 ];
 
 function formatCount(value: number, language: "en" | "tr"): string {
@@ -47,11 +47,18 @@ export function AdminDashboardPage() {
     void getAccessToken()
       .then((accessToken) => getAdminDashboardOverview(accessToken))
       .then((result) => {
-        if (active) setOverview(result);
+        if (active) {
+          setOverview(result);
+          setError("");
+        }
       })
       .catch((caughtError: unknown) => {
         if (active) {
-          setError(caughtError instanceof Error ? caughtError.message : "");
+          setError(
+            caughtError instanceof Error && caughtError.message
+              ? caughtError.message
+              : "The administrator dashboard failed. Please try again.",
+          );
         }
       })
       .finally(() => {
@@ -64,6 +71,7 @@ export function AdminDashboardPage() {
   }, [getAccessToken, refreshKey]);
 
   function refresh() {
+    setError("");
     setLoading(true);
     setRefreshKey((current) => current + 1);
   }
