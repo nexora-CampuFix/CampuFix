@@ -17,7 +17,7 @@ All routes require `authenticate` (Bearer JWT) and `requestsRateLimiter`:
 - `POST /api/v1/requests/:requestId/reassign` — Admin technician reassignment (`ASSIGNED`, `IN_PROGRESS`)
 - `POST /api/v1/requests/:requestId/start` — Assigned Technician -> `IN_PROGRESS`
 - `POST /api/v1/requests/:requestId/resolve` — Assigned Technician -> `RESOLVED` (requires `resolutionNotes`, 1–2000 chars)
-- `POST /api/v1/requests/:requestId/close` — Admin -> `CLOSED`
+- `POST /api/v1/requests/:requestId/close` — Admin (disabled post-resolution transition; rejects with `400 INVALID_STATUS_TRANSITION`)
 - `POST /api/v1/requests/:requestId/attachments` — Upload 1–5 images (route-level `express.json({ limit: "35mb" })`, lifecycle-locked)
 - `GET /api/v1/requests/:requestId/attachments/:attachmentId` — Private authenticated download (read-only access retained on locked/terminal requests)
 - `PUT /api/v1/requests/:requestId/attachments/:attachmentId` — Replace single image (route-level `express.json({ limit: "10mb" })`, owner-only while eligible)

@@ -1076,13 +1076,12 @@ describe("CampuFix - P07 Maintenance Requests (Creation, Retrieval, Filtering & 
       expect(cancelAfterAssignmentRemoved.body.error.code).toBe("CANCELLATION_LOCKED");
     });
 
-    it("rejects cancellation in IN_PROGRESS, RESOLVED, CLOSED, and REJECTED with 400 INVALID_STATUS_TRANSITION", async () => {
+    it("rejects cancellation in IN_PROGRESS, RESOLVED, and REJECTED with 400 INVALID_STATUS_TRANSITION", async () => {
       installMockTokenVerifier();
 
       for (const nonEligibleStatus of [
         RequestStatus.IN_PROGRESS,
         RequestStatus.RESOLVED,
-        RequestStatus.CLOSED,
         RequestStatus.REJECTED
       ]) {
         const createRes = await request(app)
