@@ -1,5 +1,9 @@
 import type { UserProfile } from "../profile/types";
-import type { MaintenanceRequest, MaintenanceRequestStatus } from "./types";
+import type {
+  MaintenanceRequest,
+  MaintenanceRequestPriority,
+  MaintenanceRequestStatus,
+} from "./types";
 
 export const REQUEST_STATUS_LABELS: Record<MaintenanceRequestStatus, string> = {
   SUBMITTED: "Submitted",
@@ -19,6 +23,12 @@ export const CANCELLABLE_REQUEST_STATUSES: readonly MaintenanceRequestStatus[] =
   "APPROVED",
   "ASSIGNED",
 ];
+
+export function getEffectiveRequestPriority(
+  priority: MaintenanceRequestPriority | null | undefined,
+): MaintenanceRequestPriority {
+  return priority ?? "MEDIUM";
+}
 
 /**
  * Mirrors backend eligibility for showing the Cancel Request action;

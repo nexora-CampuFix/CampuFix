@@ -1,11 +1,39 @@
 import { getApiErrorMessage, isRecord } from "../../../lib/api";
 import type {
+  AssignmentHistory,
+  AttachmentSummary,
+  HistoryActorSummary,
   MaintenanceRequest,
   MaintenanceRequestListMeta,
+  MaintenanceRequestPriority,
   MaintenanceRequestStatus,
+  StatusHistory,
+  TechnicianSummary,
 } from "../types";
 
 export const MAX_CANCELLATION_NOTE_LENGTH = 500;
+
+export class RequestApiError extends Error {
+  readonly status?: number;
+  readonly code?: string;
+
+  constructor(
+    message: string,
+    options?: { status?: number; code?: string },
+  ) {
+    super(message);
+    this.name = "RequestApiError";
+    this.status = options?.status;
+    this.code = options?.code;
+  }
+}
+
+export const SUPPORTED_IMAGE_MIME_TYPES = new Set<string>([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+]);
 
 function getApiBaseUrl(): string {
   return import.meta.env.DEV
@@ -25,8 +53,78 @@ const REQUEST_STATUS_SET = new Set<string>([
   "CANCELLED",
 ]);
 
+const REQUEST_PRIORITY_SET = new Set<string>(["LOW", "MEDIUM", "HIGH"]);
+
 function isRequestStatus(value: unknown): value is MaintenanceRequestStatus {
   return typeof value === "string" && REQUEST_STATUS_SET.has(value);
+}
+
+function isRequestPriority(value: unknown): value is MaintenanceRequestPriority {
+  return typeof value === "string" && REQUEST_PRIORITY_SET.has(value);
+}
+
+function isValidAttachmentSummary(item: unknown): item is AttachmentSummary {
+  return (
+    isRecord(item) &&
+    typeof item.id === "string" &&
+    typeof item.originalName === "string" &&
+    typeof item.mimeType === "string" &&
+    typeof item.sizeBytes === "number" &&
+    Number.isFinite(item.sizeBytes) &&
+    item.sizeBytes >= 0 &&
+    typeof item.createdAt === "string" &&
+    typeof item.url === "string"
+  );
+}
+
+function isValidTechnicianSummary(value: unknown): value is TechnicianSummary {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.displayName === "string"
+  );
+}
+
+function isValidHistoryActor(value: unknown): value is HistoryActorSummary {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.email === "string" &&
+    typeof value.displayName === "string" &&
+    typeof value.role === "string"
+  );
+}
+
+function isValidStatusHistoryEntry(entry: unknown): entry is StatusHistory {
+  return (
+    isRecord(entry) &&
+    typeof entry.id === "string" &&
+    typeof entry.requestId === "string" &&
+    (entry.previousStatus === null || isRequestStatus(entry.previousStatus)) &&
+    isRequestStatus(entry.newStatus) &&
+    (entry.note === null || typeof entry.note === "string") &&
+    typeof entry.createdAt === "string" &&
+    (entry.actor === undefined || entry.actor === null || isValidHistoryActor(entry.actor))
+  );
+}
+
+function isValidAssignmentHistoryEntry(
+  entry: unknown,
+): entry is AssignmentHistory {
+  return (
+    isRecord(entry) &&
+    typeof entry.id === "string" &&
+    typeof entry.requestId === "string" &&
+    (entry.previousTechnicianId === null ||
+      typeof entry.previousTechnicianId === "string") &&
+    (entry.previousTechnician === null ||
+      isValidTechnicianSummary(entry.previousTechnician)) &&
+    (entry.newTechnicianId === null || typeof entry.newTechnicianId === "string") &&
+    (entry.newTechnician === null ||
+      isValidTechnicianSummary(entry.newTechnician)) &&
+    typeof entry.createdAt === "string" &&
+    (entry.actor === undefined || entry.actor === null || isValidHistoryActor(entry.actor))
+  );
 }
 
 function isValidMaintenanceRequest(
@@ -39,12 +137,15 @@ function isValidMaintenanceRequest(
     typeof request.title === "string" &&
     typeof request.description === "string" &&
     isRequestStatus(request.status) &&
+    (request.priority === null || isRequestPriority(request.priority)) &&
     typeof request.createdAt === "string" &&
     (request.requesterId === undefined || typeof request.requesterId === "string") &&
     isRecord(request.category) &&
     typeof request.category.name === "string" &&
     isRecord(request.campus) &&
-    typeof request.campus.name === "string"
+    typeof request.campus.name === "string" &&
+    Array.isArray(request.attachments) &&
+    request.attachments.every(isValidAttachmentSummary)
   );
 }
 
@@ -57,14 +158,25 @@ async function parseApiJson(
     payload = await response.json();
   } catch {
     if (!response.ok) {
-      throw new Error(`${failureLabel} (${response.status}).`);
+      throw new RequestApiError(`${failureLabel} (${response.status}).`, {
+        status: response.status,
+      });
     }
-    throw new Error("The request service returned an invalid response.");
+    throw new RequestApiError("The request service returned an invalid response.", {
+      status: response.status,
+    });
   }
 
   if (!response.ok) {
-    throw new Error(
+    const code =
+      isRecord(payload) &&
+      isRecord(payload.error) &&
+      typeof payload.error.code === "string"
+        ? payload.error.code
+        : undefined;
+    throw new RequestApiError(
       getApiErrorMessage(payload, `${failureLabel} (${response.status}).`),
+      { status: response.status, code },
     );
   }
 
@@ -162,6 +274,7 @@ export async function listMaintenanceRequests(
 export function getMaintenanceRequest(
   accessToken: string,
   requestId: string,
+  signal?: AbortSignal,
 ): Promise<MaintenanceRequest> {
   return requestSingleMaintenanceRequest(
     `${getApiBaseUrl()}/api/v1/requests/${encodeURIComponent(requestId)}`,
@@ -169,9 +282,143 @@ export function getMaintenanceRequest(
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
+      signal,
     },
     "The request detail failed",
   );
+}
+
+function resolveAttachmentFetchUrl(
+  requestId: string,
+  attachment: AttachmentSummary,
+): string {
+  const expectedPath = `/api/v1/requests/${encodeURIComponent(requestId)}/attachments/${encodeURIComponent(attachment.id)}`;
+  const rawUrl = attachment.url.trim();
+  const relativePath = rawUrl.startsWith("/") ? rawUrl : expectedPath;
+  if (!relativePath.startsWith("/api/v1/requests/")) {
+    throw new Error("The attachment URL is invalid.");
+  }
+  return `${getApiBaseUrl()}${relativePath}`;
+}
+
+export function isSupportedAttachmentMimeType(mimeType: string): boolean {
+  return SUPPORTED_IMAGE_MIME_TYPES.has(mimeType.trim().toLowerCase());
+}
+
+export async function fetchRequestAttachmentBlob(
+  accessToken: string,
+  requestId: string,
+  attachment: AttachmentSummary,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  if (!isSupportedAttachmentMimeType(attachment.mimeType)) {
+    throw new Error("Unsupported image format.");
+  }
+
+  const response = await fetch(
+    resolveAttachmentFetchUrl(requestId, attachment),
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new RequestApiError(
+        `The attachment failed to load (${response.status}).`,
+        { status: response.status },
+      );
+    }
+    const code =
+      isRecord(payload) &&
+      isRecord(payload.error) &&
+      typeof payload.error.code === "string"
+        ? payload.error.code
+        : undefined;
+    throw new RequestApiError(
+      getApiErrorMessage(
+        payload,
+        `The attachment failed to load (${response.status}).`,
+      ),
+      { status: response.status, code },
+    );
+  }
+
+  const blob = await response.blob();
+  const effectiveMime = (blob.type || attachment.mimeType).trim().toLowerCase();
+  if (!isSupportedAttachmentMimeType(effectiveMime)) {
+    throw new Error("Unsupported image format.");
+  }
+
+  return blob;
+}
+
+export async function getRequestStatusHistory(
+  accessToken: string,
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<StatusHistory[]> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/v1/requests/${encodeURIComponent(requestId)}/status-history`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      signal,
+    },
+  );
+  const payload = await parseApiJson(
+    response,
+    "The request status history failed",
+  );
+
+  if (
+    !isRecord(payload) ||
+    !isRecord(payload.data) ||
+    !Array.isArray(payload.data.statusHistory) ||
+    !payload.data.statusHistory.every(isValidStatusHistoryEntry)
+  ) {
+    throw new Error("The request service returned an invalid response.");
+  }
+
+  return payload.data.statusHistory;
+}
+
+export async function getRequestAssignmentHistory(
+  accessToken: string,
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<AssignmentHistory[]> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/v1/requests/${encodeURIComponent(requestId)}/assignment-history`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      signal,
+    },
+  );
+  const payload = await parseApiJson(
+    response,
+    "The request assignment history failed",
+  );
+
+  if (
+    !isRecord(payload) ||
+    !isRecord(payload.data) ||
+    !Array.isArray(payload.data.assignmentHistory) ||
+    !payload.data.assignmentHistory.every(isValidAssignmentHistoryEntry)
+  ) {
+    throw new Error("The request service returned an invalid response.");
+  }
+
+  return payload.data.assignmentHistory;
 }
 
 export async function cancelMaintenanceRequest(
