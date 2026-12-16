@@ -265,9 +265,8 @@ Prepare four distinct non-production accounts for the end-to-end demonstration:
 7. **Log in as Technician A**: Sign in at `/login` as Technician A and open **Requests** (`/requests`).
 8. **Inspect Assigned Request & Verify Privacy**: Select the assigned request. Verify that location, category, priority, and problem description are visible, while **zero reporter identity** (no requester name, email, or user ID) is present in the UI or network payload.
 9. **Start Work**: In the **Technician Workflow** panel, click **Start Work** (`ASSIGNED → IN_PROGRESS`).
-10. **Resolve Request**: Enter detailed **Resolution Notes** and click **Mark as Resolved** (`IN_PROGRESS → RESOLVED`). Confirm the request is `RESOLVED` and not yet `CLOSED`.
-11. **Log in as Admin & Close Request**: Sign back in as Administrator, inspect the technician's resolution notes and timestamps, and click **Verify & Close Request** (`RESOLVED → CLOSED`).
-12. **Verify as Student/Staff**: Sign in as the Student/Staff requester, open the request, and confirm the final status (`CLOSED`), resolution notes, and complete chronological **Status History**.
+10. **Resolve Request**: Enter detailed **Resolution Notes** and click **Mark as Resolved** (`IN_PROGRESS → RESOLVED`). Confirm the request is in its final `RESOLVED` state.
+11. **Verify as Student/Staff**: Sign in as the Student/Staff requester, open the request, and confirm the final status (`RESOLVED`), resolution notes, and complete chronological **Status History**.
 
 ### 10.7 Troubleshooting
 

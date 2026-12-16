@@ -33,9 +33,18 @@ describe("CampuFix - P02 Database & Prisma Foundation", () => {
       expect(RequestStatus.ASSIGNED).toBe("ASSIGNED");
       expect(RequestStatus.IN_PROGRESS).toBe("IN_PROGRESS");
       expect(RequestStatus.RESOLVED).toBe("RESOLVED");
-      expect(RequestStatus.CLOSED).toBe("CLOSED");
       expect(RequestStatus.REJECTED).toBe("REJECTED");
       expect(RequestStatus.CANCELLED).toBe("CANCELLED");
+      expect(Object.values(RequestStatus)).toEqual([
+        "SUBMITTED",
+        "UNDER_REVIEW",
+        "APPROVED",
+        "ASSIGNED",
+        "IN_PROGRESS",
+        "RESOLVED",
+        "REJECTED",
+        "CANCELLED"
+      ]);
 
       // RequestPriority
       expect(RequestPriority.LOW).toBe("LOW");

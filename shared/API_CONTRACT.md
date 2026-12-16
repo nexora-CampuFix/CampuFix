@@ -221,6 +221,33 @@ ADMIN only (`403 FORBIDDEN` for non-admins). Body: `{ "accountStatus": "ACTIVE" 
 - Preserves all historical records (`MaintenanceRequest`, `RequestStatusHistory`, `AssignmentHistory`, `AuditLog`).
 - Records an `AuditLog` (`USER_SUSPENDED` / `USER_ACTIVATED`).
 
+## Admin Dashboard (Implemented)
+
+### GET /api/v1/admin/dashboard/overview
+
+ADMIN only (`401 UNAUTHORIZED` if unauthenticated, `403 FORBIDDEN` for non-admin roles, `403 ACCOUNT_SUSPENDED` for suspended accounts). Returns aggregate maintenance request counts grouped by `RequestStatus` and the overall total.
+
+**Success Response (200 OK):**
+```json
+{
+  "data": {
+    "overview": {
+      "total": 42,
+      "counts": {
+        "SUBMITTED": 5,
+        "UNDER_REVIEW": 3,
+        "APPROVED": 4,
+        "ASSIGNED": 6,
+        "IN_PROGRESS": 8,
+        "RESOLVED": 10,
+        "REJECTED": 2,
+        "CANCELLED": 4
+      }
+    }
+  }
+}
+```
+
 ## Audit Logs (Implemented in P05)
 
 ### GET /api/v1/admin/audit-logs
@@ -337,7 +364,7 @@ Authenticated owner (while eligible) or `ADMIN`. Deletes the attachment record a
 
 ### GET /api/v1/requests
 Authenticated. Supports query parameters:
-- `status` (`SUBMITTED` | `UNDER_REVIEW` | `APPROVED` | `ASSIGNED` | `IN_PROGRESS` | `RESOLVED` | `CLOSED` | `REJECTED` | `CANCELLED`)
+- `status` (`SUBMITTED` | `UNDER_REVIEW` | `APPROVED` | `ASSIGNED` | `IN_PROGRESS` | `RESOLVED` | `REJECTED` | `CANCELLED`)
 - `priority` (`LOW` | `MEDIUM` | `HIGH`)
 - `campusId`, `blockId`, `floorId`, `roomId`, `categoryId` (UUIDs)
 - `requesterId`, `assignedTechnicianId` (UUIDs, honored for `ADMIN` only)
@@ -359,7 +386,7 @@ Authenticated `STUDENT` or `STAFF` request owner only (`401 UNAUTHORIZED` if una
 - Eligible **only** from `SUBMITTED` or `UNDER_REVIEW` to `CANCELLED`, strictly before any Administrator approval or Maintenance Technician assignment has ever occurred.
 - Permanently locked once Administrator approval or Maintenance Technician assignment has ever occurred (enforced atomically via row-level locking plus durable `RequestStatusHistory` and `AssignmentHistory` checks, even if status later changes or assignment is removed): rejected with `409 CANCELLATION_LOCKED`.
 - Repeated cancellation attempts on an already `CANCELLED` request are rejected safely with `409 REQUEST_ALREADY_CANCELLED` without creating duplicate history or audit entries.
-- Rejects cancellation of `IN_PROGRESS`, `RESOLVED`, `CLOSED`, or `REJECTED` requests with `400 INVALID_STATUS_TRANSITION`.
+- Rejects cancellation of `IN_PROGRESS`, `RESOLVED`, or `REJECTED` requests with `400 INVALID_STATUS_TRANSITION`.
 - Atomically updates only the request status to `CANCELLED` (preserving internal UUID, `requestNumber`, owner, original `createdAt`, and prior history), appends a `RequestStatusHistory` record (`previousStatus -> CANCELLED`), and records a `REQUEST_CANCELLED` audit log.
 - Returns `200 { data: { request: StudentMaintenanceRequestDto, message: string } }`.
 
@@ -386,7 +413,7 @@ Appends a `RequestStatusHistory` entry (`previousStatus -> REJECTED`) and record
 Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
 
 ### PATCH /api/v1/requests/:requestId/priority
-Sets or updates request priority (`LOW` | `MEDIUM` | `HIGH`) on an active request (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`, `IN_PROGRESS`; rejects `RESOLVED`, `CLOSED`, `REJECTED`, `CANCELLED` with `400 INVALID_STATUS_TRANSITION`).
+Sets or updates request priority (`LOW` | `MEDIUM` | `HIGH`) on an active request (`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`, `IN_PROGRESS`; rejects `RESOLVED`, `REJECTED`, `CANCELLED` with `400 INVALID_STATUS_TRANSITION`).
 Body: `{ "priority": "LOW" | "MEDIUM" | "HIGH" }`.
 Records a `REQUEST_PRIORITY_UPDATED` audit log.
 Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
@@ -407,10 +434,7 @@ Body: `{ "technicianId": "uuid", "note"?: string | null }`.
 Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
 
 ### POST /api/v1/requests/:requestId/close
-Verifies resolved work and transitions a `RESOLVED` request to `CLOSED` (`400 INVALID_STATUS_TRANSITION` from any other status). Only `ADMIN` may close requests (`403 FORBIDDEN` for `TECHNICIAN` and `STUDENT / STAFF`).
-Optional body: `{ "note"?: string | null }`.
-Atomically sets `status: "CLOSED"` and `closedAt`, appends a `RequestStatusHistory` entry (`RESOLVED -> CLOSED`), and records a `REQUEST_CLOSED` audit log.
-Returns `200 { data: { request: AdminMaintenanceRequestDto } }`.
+Disabled post-resolution transition (`ADMIN` only; `403 FORBIDDEN` for `TECHNICIAN` and `STUDENT / STAFF`). `RESOLVED` is the final successful state and read-only, so this endpoint rejects requests with `400 INVALID_STATUS_TRANSITION`.
 
 ## Technician Workflow (Implemented in P08)
 
@@ -425,7 +449,7 @@ Returns `200 { data: { request: TechnicianMaintenanceRequestDto } }`.
 ### POST /api/v1/requests/:requestId/resolve
 Records resolution notes and transitions an `IN_PROGRESS` request to `RESOLVED` (`400 INVALID_STATUS_TRANSITION` from any other status).
 Body: `{ "resolutionNotes": string, "note"?: string | null }` (`resolutionNotes` is required, 1–2000 chars).
-- Note: `RESOLVED` does NOT automatically mean `CLOSED` (`closedAt` remains `null` until an administrator verifies and closes the request).
+- Note: `RESOLVED` is the final successful state and becomes read-only (`closedAt` remains `null`).
 - Atomically sets `status: "RESOLVED"`, `resolutionNotes`, and `resolvedAt`, appends a `RequestStatusHistory` entry (`IN_PROGRESS -> RESOLVED`), and records a `REQUEST_RESOLVED` audit log.
 Returns `200 { data: { request: TechnicianMaintenanceRequestDto } }`.
 
@@ -470,7 +494,6 @@ APPROVED
 ASSIGNED
 IN_PROGRESS
 RESOLVED
-CLOSED
 REJECTED
 CANCELLED
 
@@ -485,7 +508,7 @@ identity information in technician DTOs.
 
 This is the API contract for CampuFix.
 Clearly distinguish planned endpoints from implemented endpoints:
-- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/invitations/validate`, `POST /api/v1/auth/invitations/accept`, `POST /api/v1/admin/invitations`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me`, `GET /api/v1/users`, `GET /api/v1/users/:userId`, `PATCH /api/v1/users/:userId/status`, `GET /api/v1/admin/audit-logs`, reference data endpoints (`GET/POST/PATCH /api/v1/campuses`, `GET/POST/PATCH /api/v1/campuses/:campusId/blocks`, `PATCH /api/v1/blocks/:blockId`, `GET/POST/PATCH /api/v1/blocks/:blockId/floors`, `PATCH /api/v1/floors/:floorId`, `GET/POST/PATCH /api/v1/floors/:floorId/rooms`, `PATCH /api/v1/rooms/:roomId`, `GET/POST/PATCH /api/v1/categories`, `POST /api/v1/locations/validate`), maintenance request endpoints (`POST /api/v1/requests`, `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `POST /api/v1/requests/:requestId/cancel`, `GET /api/v1/requests/:requestId/status-history`, `GET /api/v1/requests/:requestId/assignment-history`), request workflow endpoints (`POST /api/v1/requests/:requestId/review`, `POST /api/v1/requests/:requestId/approve`, `POST /api/v1/requests/:requestId/reject`, `PATCH /api/v1/requests/:requestId/priority`, `POST /api/v1/requests/:requestId/assign`, `POST /api/v1/requests/:requestId/reassign`, `POST /api/v1/requests/:requestId/start`, `POST /api/v1/requests/:requestId/resolve`, `POST /api/v1/requests/:requestId/close`), full frontend API integration across all role-specific screens (P09), and end-to-end verification across all roles (P10).
+- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/invitations/validate`, `POST /api/v1/auth/invitations/accept`, `POST /api/v1/admin/invitations`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me`, `GET /api/v1/users`, `GET /api/v1/users/:userId`, `PATCH /api/v1/users/:userId/status`, `GET /api/v1/admin/dashboard/overview`, `GET /api/v1/admin/audit-logs`, reference data endpoints (`GET/POST/PATCH /api/v1/campuses`, `GET/POST/PATCH /api/v1/campuses/:campusId/blocks`, `PATCH /api/v1/blocks/:blockId`, `GET/POST/PATCH /api/v1/blocks/:blockId/floors`, `PATCH /api/v1/floors/:floorId`, `GET/POST/PATCH /api/v1/floors/:floorId/rooms`, `PATCH /api/v1/rooms/:roomId`, `GET/POST/PATCH /api/v1/categories`, `POST /api/v1/locations/validate`), maintenance request endpoints (`POST /api/v1/requests`, `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `POST /api/v1/requests/:requestId/cancel`, `GET /api/v1/requests/:requestId/status-history`, `GET /api/v1/requests/:requestId/assignment-history`), request workflow endpoints (`POST /api/v1/requests/:requestId/review`, `POST /api/v1/requests/:requestId/approve`, `POST /api/v1/requests/:requestId/reject`, `PATCH /api/v1/requests/:requestId/priority`, `POST /api/v1/requests/:requestId/assign`, `POST /api/v1/requests/:requestId/reassign`, `POST /api/v1/requests/:requestId/start`, `POST /api/v1/requests/:requestId/resolve`, `POST /api/v1/requests/:requestId/close`), full frontend API integration across all role-specific screens (P09), and end-to-end verification across all roles (P10).
 - Planned: None (all MVP phases P01–P10 complete).
 
 ## Account Lifecycle (Implemented in P04)

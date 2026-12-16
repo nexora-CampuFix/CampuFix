@@ -734,10 +734,7 @@ export async function deleteRequestAttachment(
 
     assertRequestOwnership(actor, target, { allowAdmin: true });
 
-    if (
-      target.status === RequestStatus.RESOLVED ||
-      target.status === RequestStatus.CLOSED
-    ) {
+    if (target.status === RequestStatus.RESOLVED) {
       throw new AppError(
         `Attachments cannot be modified once a request is ${target.status}`,
         409,

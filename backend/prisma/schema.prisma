@@ -27,7 +27,6 @@ enum RequestStatus {
   ASSIGNED
   IN_PROGRESS
   RESOLVED
-  CLOSED
   REJECTED
   CANCELLED
 }

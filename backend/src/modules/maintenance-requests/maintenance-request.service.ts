@@ -361,7 +361,7 @@ export async function createMaintenanceRequest(
  * - Rejects APPROVED/ASSIGNED requests and any request with persisted approval or technician
  *   assignment history (even if status later changed or assignment was removed) with
  *   409 CANCELLATION_LOCKED.
- * - Rejects non-cancellable / terminal statuses (IN_PROGRESS, RESOLVED, CLOSED, REJECTED)
+ * - Rejects non-cancellable / terminal statuses (IN_PROGRESS, RESOLVED, REJECTED)
  *   with 400 INVALID_STATUS_TRANSITION.
  */
 async function assertRequesterCancellationAllowed(

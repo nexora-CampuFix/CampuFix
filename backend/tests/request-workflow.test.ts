@@ -290,7 +290,7 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
         .set("Authorization", `Bearer ${adminActor.token}`)
         .send({
           note: "Reviewing AC compressor issue",
-          status: RequestStatus.CLOSED
+          status: RequestStatus.RESOLVED
         });
 
       expect(reviewRes.status).toBe(200);
@@ -376,7 +376,7 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
         .set("Authorization", `Bearer ${tech2.token}`)
         .send({
           note: "On site inspecting compressor relay",
-          status: RequestStatus.CLOSED
+          status: RequestStatus.RESOLVED
         });
 
       expect(startRes.status).toBe(200);
@@ -391,7 +391,7 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
       expect(startSerialized).not.toContain(studentA.email);
       expect(startSerialized).not.toContain(studentA.displayName);
 
-      // Step 8: Assigned tech2 resolves work (IN_PROGRESS -> RESOLVED, NOT CLOSED)
+      // Step 8: Assigned tech2 resolves work (IN_PROGRESS -> RESOLVED)
       const resolveRes = await request(app)
         .post(`/api/v1/requests/${requestId}/resolve`)
         .set("Authorization", `Bearer ${tech2.token}`)
@@ -399,14 +399,11 @@ describe("CampuFix - P08 Request Workflow (Review, Approval, Rejection, Priority
           resolutionNotes:
             "Replaced faulty starter capacitor and verified cooling output at 18C.",
           note: "Work completed and tested",
-          status: RequestStatus.CLOSED
+          status: RequestStatus.REJECTED
         });
 
       expect(resolveRes.status).toBe(200);
       expect(resolveRes.body.data.request.status).toBe(RequestStatus.RESOLVED);
-      expect(resolveRes.body.data.request.status).not.toBe(
-        RequestStatus.CLOSED
-      );
       expect(resolveRes.body.data.request.resolutionNotes).toBe(
         "Replaced faulty starter capacitor and verified cooling output at 18C."
       );

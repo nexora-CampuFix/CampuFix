@@ -735,12 +735,11 @@ describe("Requester Maintenance Request Cancellation (Isolated Verification)", (
       });
     });
 
-    it("rejects cancellation of IN_PROGRESS, RESOLVED, REJECTED, CLOSED (400 INVALID_STATUS_TRANSITION) and CANCELLED (409 REQUEST_ALREADY_CANCELLED)", async () => {
+    it("rejects cancellation of IN_PROGRESS, RESOLVED, REJECTED (400 INVALID_STATUS_TRANSITION) and CANCELLED (409 REQUEST_ALREADY_CANCELLED)", async () => {
       for (const nonCancellable of [
         RequestStatus.IN_PROGRESS,
         RequestStatus.RESOLVED,
-        RequestStatus.REJECTED,
-        RequestStatus.CLOSED
+        RequestStatus.REJECTED
       ]) {
         const state = createInitialState({ status: nonCancellable });
         installInMemoryDb(state, allProfiles);
