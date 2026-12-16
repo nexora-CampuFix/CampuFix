@@ -1,3 +1,5 @@
+import type { UserRole } from "../profile/types";
+
 export type MaintenanceRequestStatus =
   | "SUBMITTED"
   | "UNDER_REVIEW"
@@ -12,8 +14,7 @@ export type MaintenanceRequestStatus =
 export type MaintenanceRequestPriority =
   | "LOW"
   | "MEDIUM"
-  | "HIGH"
-  | "URGENT";
+  | "HIGH";
 
 export interface LocationSummary {
   id: string;
@@ -41,6 +42,18 @@ export interface AttachmentSummary {
   url: string;
 }
 
+export interface HistoryActorSummary {
+  id: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+}
+
+export interface TechnicianSummary {
+  id: string;
+  displayName: string;
+}
+
 export interface StatusHistory {
   id: string;
   requestId: string;
@@ -48,6 +61,20 @@ export interface StatusHistory {
   newStatus: MaintenanceRequestStatus;
   note: string | null;
   createdAt: string;
+  actorUserId?: string | null;
+  actor?: HistoryActorSummary | null;
+}
+
+export interface AssignmentHistory {
+  id: string;
+  requestId: string;
+  previousTechnicianId: string | null;
+  previousTechnician: TechnicianSummary | null;
+  newTechnicianId: string | null;
+  newTechnician: TechnicianSummary | null;
+  createdAt: string;
+  actorUserId?: string | null;
+  actor?: HistoryActorSummary | null;
 }
 
 export interface MaintenanceRequest {
