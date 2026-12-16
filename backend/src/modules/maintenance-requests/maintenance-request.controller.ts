@@ -90,6 +90,18 @@ export async function handleReplaceAttachment(
   }
 }
 
+function buildInlineContentDisposition(originalName: string): string {
+  const cleaned =
+    originalName.replace(/[\r\n\x00-\x1f\x7f]/g, "").trim() || "attachment";
+  const asciiFallback =
+    cleaned.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_") || "attachment";
+  const encodedUtf8 = encodeURIComponent(cleaned).replace(
+    /['()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return `inline; filename="${asciiFallback}"; filename*=UTF-8''${encodedUtf8}`;
+}
+
 export async function handleGetAttachment(
   req: Request,
   res: Response,
@@ -100,7 +112,8 @@ export async function handleGetAttachment(
     const { requestId, attachmentId } = attachmentParamSchema.parse(req.params);
     const file = await getRequestAttachmentFile(actor, requestId, attachmentId);
     res.setHeader("Content-Type", file.mimeType);
-    res.setHeader("Content-Disposition", `inline; filename="${file.originalName.replace(/"/g, "")}"`);
+    res.setHeader("Content-Disposition", buildInlineContentDisposition(file.originalName));
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.status(200).send(file.buffer);
   } catch (err) {
