@@ -191,13 +191,18 @@ export function MyRequestsPage() {
           <p className="requests-heading__eyebrow">{t("requests.eyebrow")}</p>
           <h1 id="my-requests-title">{t("requests.title")}</h1>
         </div>
-        {meta.total > 0 && (
-          <p className="requests-total" role="status">
-            {meta.total === 1
-              ? t("requests.one", { count: meta.total })
-              : t("requests.many", { count: meta.total })}
-          </p>
-        )}
+        <div className="requests-heading__actions">
+          <Link className="ui-button sign-in-button ui-button--medium requests-new-link" to="/requests/new">
+            {t("submission.submit")}
+          </Link>
+          {meta.total > 0 && (
+            <p className="requests-total" role="status">
+              {meta.total === 1
+                ? t("requests.one", { count: meta.total })
+                : t("requests.many", { count: meta.total })}
+            </p>
+          )}
+        </div>
       </div>
 
       {loading ? (

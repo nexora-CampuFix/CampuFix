@@ -24,6 +24,7 @@ import { getBackendHealth } from "./lib/healthApi";
 import { EmailVerificationPage } from "./features/auth/components/EmailVerificationPage";
 import { MyRequestsPage } from "./features/requests/components/MyRequestsPage";
 import { RequestDetailPage } from "./features/requests/components/RequestDetailPage";
+import { RequestSubmissionPage } from "./features/requests/components/RequestSubmissionPage";
 import { LanguageProvider, useLanguage } from "./lib/LanguageContext";
 
 function getSavedTheme(): ThemePreference {
@@ -181,6 +182,7 @@ function AppRoutes() {
             }
           >
             <Route path="/requests" element={<MyRequestsPage />} />
+            <Route path="/requests/new" element={<RequestSubmissionPage />} />
             <Route path="/requests/:requestId" element={<RequestDetailPage />} />
           </Route>
         </Route>

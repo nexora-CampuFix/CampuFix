@@ -288,6 +288,90 @@ export function getMaintenanceRequest(
   );
 }
 
+export interface CreateMaintenanceRequestInput {
+  title: string;
+  description: string;
+  categoryId: string;
+  campusId: string;
+  blockId: string;
+  floorId: string | null;
+  roomId: string | null;
+  additionalLocationDetails: string | null;
+}
+
+export async function createMaintenanceRequest(
+  accessToken: string,
+  input: CreateMaintenanceRequestInput,
+  idempotencyKey: string,
+): Promise<MaintenanceRequest> {
+  return requestSingleMaintenanceRequest(
+    getApiBaseUrl() + "/api/v1/requests",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + accessToken,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(input),
+    },
+    "The maintenance request could not be submitted",
+  );
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("An image could not be read."));
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("An image could not be read."));
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function uploadMaintenanceRequestAttachments(
+  accessToken: string,
+  requestId: string,
+  files: readonly File[],
+): Promise<AttachmentSummary[]> {
+  const encodedFiles = await Promise.all(
+    files.map(async (file) => {
+      const dataUrl = await readFileAsDataUrl(file);
+      const contentBase64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+      return { fileName: file.name, mimeType: file.type, contentBase64 };
+    }),
+  );
+
+  const response = await fetch(
+    getApiBaseUrl() + "/api/v1/requests/" + encodeURIComponent(requestId) + "/attachments",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + accessToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ files: encodedFiles }),
+    },
+  );
+  const payload = await parseApiJson(response, "The request images could not be uploaded");
+
+  if (
+    !isRecord(payload) ||
+    !isRecord(payload.data) ||
+    !Array.isArray(payload.data.attachments) ||
+    !payload.data.attachments.every(isValidAttachmentSummary)
+  ) {
+    throw new Error("The attachment service returned an invalid response.");
+  }
+
+  return payload.data.attachments;
+}
+
 function resolveAttachmentFetchUrl(
   requestId: string,
   attachment: AttachmentSummary,
