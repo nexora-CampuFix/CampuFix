@@ -782,7 +782,7 @@ describe("SCRUM-32 & Item 37: Isolated Private Attachment Storage, Decoding, Lif
 
   describe("5. Private Supabase Storage Adapter", () => {
     function createMockSupabaseStorageClient() {
-      const objects = new Map<string, { buffer: Buffer; contentType?: string }>();
+      const objects = new Map<string, { buffer: Buffer; contentType?: string | undefined }>();
       let bucketExists = false;
       let bucketIsPublic = false;
 
