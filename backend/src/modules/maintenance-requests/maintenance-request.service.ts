@@ -535,15 +535,27 @@ export async function cancelMaintenanceRequest(
   return toStudentMaintenanceRequestDto(updated);
 }
 
+export type ListRequestsInput = Omit<ListRequestsQuery, "sortBy" | "sortOrder"> & {
+  sortBy?: ListRequestsQuery["sortBy"];
+  sortOrder?: ListRequestsQuery["sortOrder"];
+};
+
 export async function listAccessibleRequests(
   actor: UserProfile,
-  query: ListRequestsQuery
+  query: ListRequestsInput
 ): Promise<PaginatedRequestsResult> {
   const accessWhere = buildRequestAccessWhere(actor, query.search);
 
+  const statusWhere: Prisma.MaintenanceRequestWhereInput =
+    query.status && query.status.length > 0
+      ? query.status.length === 1
+        ? { status: query.status[0]! }
+        : { status: { in: query.status } }
+      : {};
+
   const where: Prisma.MaintenanceRequestWhereInput = {
     ...accessWhere,
-    ...(query.status ? { status: query.status } : {}),
+    ...statusWhere,
     ...(query.priority ? { priority: query.priority } : {}),
     ...(query.campusId ? { campusId: query.campusId } : {}),
     ...(query.blockId ? { blockId: query.blockId } : {}),
@@ -559,10 +571,16 @@ export async function listAccessibleRequests(
   };
 
   const skip = (query.page - 1) * query.limit;
-  const orderBy: Prisma.MaintenanceRequestOrderByWithRelationInput[] = [
-    { createdAt: "desc" },
-    { id: "desc" }
-  ];
+  const sortBy = query.sortBy ?? "createdAt";
+  const sortOrder = query.sortOrder ?? "desc";
+  const orderBy: Prisma.MaintenanceRequestOrderByWithRelationInput[] =
+    sortBy === "priority"
+      ? [
+          { priority: { sort: sortOrder, nulls: "last" } },
+          { createdAt: "desc" },
+          { id: "desc" }
+        ]
+      : [{ createdAt: sortOrder }, { id: sortOrder }];
 
   if (actor.role === UserRole.TECHNICIAN) {
     const [rows, total] = await Promise.all([

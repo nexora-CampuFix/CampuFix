@@ -168,6 +168,7 @@ export function buildRequestAccessWhere(
     }
     return {
       OR: [
+        { requestNumber: { contains: trimmedSearch, mode: "insensitive" } },
         { title: { contains: trimmedSearch, mode: "insensitive" } },
         { description: { contains: trimmedSearch, mode: "insensitive" } },
         { additionalLocationDetails: { contains: trimmedSearch, mode: "insensitive" } },
@@ -183,6 +184,7 @@ export function buildRequestAccessWhere(
     };
     if (trimmedSearch) {
       base.OR = [
+        { requestNumber: { contains: trimmedSearch, mode: "insensitive" } },
         { title: { contains: trimmedSearch, mode: "insensitive" } },
         { description: { contains: trimmedSearch, mode: "insensitive" } },
         { additionalLocationDetails: { contains: trimmedSearch, mode: "insensitive" } }
@@ -197,6 +199,7 @@ export function buildRequestAccessWhere(
     };
     if (trimmedSearch) {
       base.OR = [
+        { requestNumber: { contains: trimmedSearch, mode: "insensitive" } },
         { title: { contains: trimmedSearch, mode: "insensitive" } },
         { description: { contains: trimmedSearch, mode: "insensitive" } },
         { additionalLocationDetails: { contains: trimmedSearch, mode: "insensitive" } }
