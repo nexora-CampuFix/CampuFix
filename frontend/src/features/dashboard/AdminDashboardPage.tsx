@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { getAdminDashboardOverview, type AdminDashboardOverview } from "./api/dashboardApi";
 import { Button } from "../../components/ui/Button";
@@ -83,6 +84,8 @@ export function AdminDashboardPage() {
           <p className="requests-heading__eyebrow">CampuFix</p>
           <h1 id="admin-dashboard-title">{t("dashboard.overviewTitle")}</h1>
           <p className="admin-dashboard__subtitle">{t("dashboard.overviewSubtitle")}</p>
+          <Link className="admin-dashboard__all-requests" to="/admin/requests">{t("adminQueue.viewAll")}</Link>
+          <Link className="admin-dashboard__all-requests" to="/admin/users">{t("nav.adminUsers")}</Link>
         </div>
         <Button
           variant="secondary"
@@ -121,9 +124,10 @@ export function AdminDashboardPage() {
             {statusOrder.map((status) => {
               const awaitingReview = status === "SUBMITTED" || status === "UNDER_REVIEW";
               return (
-                <article
-                  className={`admin-dashboard__card${awaitingReview ? " admin-dashboard__card--review" : ""}`}
+                <Link
+                  className={`admin-dashboard__card admin-dashboard__card-link${awaitingReview ? " admin-dashboard__card--review" : ""}`}
                   key={status}
+                  to={`/admin/requests?status=${status}`}
                   role="listitem"
                 >
                   <span className="admin-dashboard__status">{t(statusLabelKeys[status])}</span>
@@ -131,7 +135,7 @@ export function AdminDashboardPage() {
                     <span className="admin-dashboard__review-label">{t("dashboard.awaitingReview")}</span>
                   )}
                   <strong>{formatCount(overview.counts[status], language)}</strong>
-                </article>
+                </Link>
               );
             })}
           </div>

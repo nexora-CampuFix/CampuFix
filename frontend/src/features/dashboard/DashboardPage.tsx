@@ -9,6 +9,9 @@ export function DashboardPage() {
   if (profile?.role === "ADMIN") {
     return <Navigate to="/admin/dashboard" replace />;
   }
+  if (profile?.role === "TECHNICIAN") {
+    return <Navigate to="/technician/dashboard" replace />;
+  }
 
   return (
     <div className="page-main">

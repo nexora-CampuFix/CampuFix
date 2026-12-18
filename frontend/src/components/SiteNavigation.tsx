@@ -28,7 +28,10 @@ const applicationNavigationLinks: {
   roles: readonly UserRole[];
 }[] = [
   { label: "nav.dashboard", to: "/admin/dashboard", roles: ["ADMIN"] },
-  { label: "nav.dashboard", to: "/app", roles: ["STUDENT", "STAFF", "TECHNICIAN"] },
+  { label: "nav.adminRequests", to: "/admin/requests", roles: ["ADMIN"] },
+  { label: "nav.adminUsers", to: "/admin/users", roles: ["ADMIN"] },
+  { label: "nav.dashboard", to: "/app", roles: ["STUDENT", "STAFF"] },
+  { label: "nav.technicianDashboard", to: "/technician/dashboard", roles: ["TECHNICIAN"] },
   { label: "nav.myRequests", to: "/requests", roles: ["STUDENT", "STAFF"] },
   { label: "nav.profile", to: "/profile", roles: approvedRoles },
 ];

@@ -102,9 +102,28 @@ export interface MaintenanceRequest {
   updatedAt: string;
   resolvedAt: string | null;
   closedAt: string | null;
-  requesterId: string;
+  requesterId?: string;
+  requester?: {
+    id: string;
+    email: string;
+    displayName: string;
+    role: UserRole;
+  } | null;
   attachments: AttachmentSummary[];
   statusHistories: StatusHistory[];
+}
+
+export interface MaintenanceRequestListQuery {
+  page: number;
+  limit: number;
+  status?: readonly MaintenanceRequestStatus[];
+  priority?: MaintenanceRequestPriority;
+  campusId?: string;
+  blockId?: string;
+  categoryId?: string;
+  search?: string;
+  sortBy?: "createdAt" | "priority";
+  sortOrder?: "asc" | "desc";
 }
 
 export interface MaintenanceRequestListMeta {
