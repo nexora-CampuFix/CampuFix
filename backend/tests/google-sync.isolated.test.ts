@@ -101,7 +101,9 @@ import {
 
 const app = createApp();
 
-function makeSupabaseUser(overrides: Partial<User> = {}): User {
+function makeSupabaseUser(
+  overrides: { [K in keyof User]?: User[K] | undefined } = {}
+): User {
   return {
     id: "supabase-google-uid-1",
     email: "google.student@campufix.edu",
