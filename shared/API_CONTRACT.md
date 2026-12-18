@@ -364,11 +364,13 @@ Authenticated owner (while eligible) or `ADMIN`. Deletes the attachment record a
 
 ### GET /api/v1/requests
 Authenticated. Supports query parameters:
-- `status` (`SUBMITTED` | `UNDER_REVIEW` | `APPROVED` | `ASSIGNED` | `IN_PROGRESS` | `RESOLVED` | `REJECTED` | `CANCELLED`)
+- `status` (single or multiple values from `SUBMITTED` | `UNDER_REVIEW` | `APPROVED` | `ASSIGNED` | `IN_PROGRESS` | `RESOLVED` | `REJECTED` | `CANCELLED`; accepts single `?status=SUBMITTED`, comma-separated `?status=SUBMITTED,UNDER_REVIEW`, or repeated `?status=SUBMITTED&status=UNDER_REVIEW`)
 - `priority` (`LOW` | `MEDIUM` | `HIGH`)
 - `campusId`, `blockId`, `floorId`, `roomId`, `categoryId` (UUIDs)
 - `requesterId`, `assignedTechnicianId` (UUIDs, honored for `ADMIN` only)
-- `search` (keyword search)
+- `search` (case-insensitive substring search across `requestNumber`, `title`, `description`, and `additionalLocationDetails`, plus requester `displayName`/`email` for `ADMIN` only)
+- `sortBy` (`createdAt` | `priority`, default `createdAt`)
+- `sortOrder` (`desc` | `asc`, default `desc`; for `priority`, `desc` orders `HIGH -> MEDIUM -> LOW` with null priorities last and newest-first tie-breaking)
 - `page` (default `1`), `limit` (default `25`, max `100`)
 
 List results and DTOs depend on role:

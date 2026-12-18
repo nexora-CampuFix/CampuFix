@@ -13,8 +13,37 @@ export const requestIdParamSchema = z.object({
   requestId: z.string().uuid("requestId must be a valid UUID")
 });
 
+export const REQUEST_SORT_FIELDS = ["createdAt", "priority"] as const;
+export const SORT_ORDERS = ["asc", "desc"] as const;
+
+const statusFilterSchema = z
+  .preprocess(
+    (val) => {
+      if (val === undefined) {
+        return undefined;
+      }
+      if (typeof val === "string") {
+        return val.split(",").map((part) => part.trim());
+      }
+      if (Array.isArray(val)) {
+        return val.flatMap((item) =>
+          typeof item === "string"
+            ? item.split(",").map((part) => part.trim())
+            : [item]
+        );
+      }
+      return val;
+    },
+    z
+      .array(z.nativeEnum(RequestStatus))
+      .min(1)
+      .transform((statuses) => Array.from(new Set(statuses)))
+      .optional()
+  )
+  .optional();
+
 export const listRequestsQuerySchema = z.object({
-  status: z.nativeEnum(RequestStatus).optional(),
+  status: statusFilterSchema,
   priority: z.nativeEnum(RequestPriority).optional(),
   campusId: z.string().uuid("campusId must be a valid UUID").optional(),
   blockId: z.string().uuid("blockId must be a valid UUID").optional(),
@@ -27,6 +56,8 @@ export const listRequestsQuerySchema = z.object({
     .uuid("assignedTechnicianId must be a valid UUID")
     .optional(),
   search: z.string().trim().max(200).optional(),
+  sortBy: z.enum(REQUEST_SORT_FIELDS).default("createdAt"),
+  sortOrder: z.enum(SORT_ORDERS).default("desc"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25)
 });
