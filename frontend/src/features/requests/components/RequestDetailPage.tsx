@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import {
+  assignMaintenanceRequest,
   cancelMaintenanceRequest,
   fetchRequestAttachmentBlob,
   getMaintenanceRequest,
+  performAdminRequestWorkflowAction,
   getRequestAssignmentHistory,
   getRequestStatusHistory,
   isSupportedAttachmentMimeType,
+  listActiveTechnicians,
   MAX_CANCELLATION_NOTE_LENGTH,
+  MAX_RESOLUTION_NOTES_LENGTH,
   RequestApiError,
+  resolveTechnicianWork,
+  startTechnicianWork,
 } from "../api/requestsApi";
 import {
   canCancelMaintenanceRequest,
@@ -32,6 +38,18 @@ const priorityTranslationKeys: Record<MaintenanceRequestPriority, TranslationKey
   LOW: "priority.low",
   MEDIUM: "priority.medium",
   HIGH: "priority.high",
+};
+
+const requestStatusTranslationKeys: Record<MaintenanceRequest["status"], TranslationKey> = {
+  SUBMITTED: "status.submitted",
+  UNDER_REVIEW: "status.underReview",
+  APPROVED: "status.approved",
+  ASSIGNED: "status.assigned",
+  IN_PROGRESS: "status.inProgress",
+  RESOLVED: "status.resolved",
+  CLOSED: "status.closed",
+  REJECTED: "status.rejected",
+  CANCELLED: "status.cancelled",
 };
 
 type AttachmentItemState =
@@ -637,6 +655,12 @@ function RequestDetailFeedbackPanel({
 }
 
 function RequestDetailView({ requestId }: { requestId: string }) {
+  const location = useLocation();
+  const returnTo = location.pathname.startsWith("/admin/")
+    ? "/admin/requests"
+    : location.pathname.startsWith("/technician/")
+      ? "/technician/dashboard"
+      : "/requests";
   const { getAccessToken, profile } = useAuth();
   const { language, t } = useLanguage();
   const [request, setRequest] = useState<MaintenanceRequest | null>(null);
@@ -651,8 +675,33 @@ function RequestDetailView({ requestId }: { requestId: string }) {
   const [cancelError, setCancelError] = useState("");
   const [cancelSuccess, setCancelSuccess] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
+  const [pendingAdminAction, setPendingAdminAction] = useState<"review" | "approve" | "reject" | null>(null);
+  const [isAdminActionPending, setIsAdminActionPending] = useState(false);
+  const [adminActionError, setAdminActionError] = useState("");
+  const [adminActionSuccess, setAdminActionSuccess] = useState("");
+  const [technicians, setTechnicians] = useState<Awaited<ReturnType<typeof listActiveTechnicians>>>([]);
+  const [technicianError, setTechnicianError] = useState<unknown>(null);
+  const [technicianRetryKey, setTechnicianRetryKey] = useState(0);
+  const [techniciansLoadedKey, setTechniciansLoadedKey] = useState("");
+  const [selectedTechnicianId, setSelectedTechnicianId] = useState("");
+  const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false);
+  const [isAssigning, setIsAssigning] = useState(false);
+  const [assignmentError, setAssignmentError] = useState("");
+  const [assignmentSuccess, setAssignmentSuccess] = useState("");
+  const [assignmentRefreshWarning, setAssignmentRefreshWarning] = useState(false);
+  const [pendingTechnicianAction, setPendingTechnicianAction] = useState<"start" | "resolve" | null>(null);
+  const [resolutionNotes, setResolutionNotes] = useState("");
+  const [resolutionNotesError, setResolutionNotesError] = useState("");
+  const [technicianActionError, setTechnicianActionError] = useState("");
+  const [technicianActionSuccess, setTechnicianActionSuccess] = useState("");
+  const [technicianActionRefreshWarning, setTechnicianActionRefreshWarning] = useState(false);
+  const [isTechnicianActionPending, setIsTechnicianActionPending] = useState(false);
+  const [historyReloadKey, setHistoryReloadKey] = useState(0);
   const activeRequestSeqRef = useRef(0);
   const cancellationLock = useRef(false);
+  const adminActionLock = useRef(false);
+  const assignmentLock = useRef(false);
+  const technicianActionLock = useRef(false);
   const successNoticeRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -702,6 +751,38 @@ function RequestDetailView({ requestId }: { requestId: string }) {
       controller.abort();
     };
   }, [getAccessToken, requestId, retryKey]);
+
+  const isAdminRoute = location.pathname.startsWith("/admin/");
+  const isTechnicianRoute = location.pathname.startsWith("/technician/") && profile?.role === "TECHNICIAN";
+  const canAssignRequest = isAdminRoute && profile?.role === "ADMIN" &&
+    request?.status === "APPROVED" && !request.assignedTechnicianId;
+  const technicianQueryKey = `${request?.id ?? ""}:${technicianRetryKey}`;
+  useEffect(() => {
+    if (!canAssignRequest || !request) return;
+    const controller = new AbortController();
+    let active = true;
+    void getAccessToken()
+      .then((accessToken) => listActiveTechnicians(accessToken, controller.signal))
+      .then((result) => {
+        if (active && !controller.signal.aborted) {
+          setTechnicians(result);
+          setSelectedTechnicianId("");
+          setTechnicianError(null);
+        }
+      })
+      .catch((caughtError: unknown) => {
+        if (
+          active && !controller.signal.aborted &&
+          !(caughtError instanceof DOMException && caughtError.name === "AbortError")
+        ) {
+          setTechnicianError(caughtError);
+        }
+      })
+      .finally(() => {
+        if (active && !controller.signal.aborted) setTechniciansLoadedKey(technicianQueryKey);
+      });
+    return () => { active = false; controller.abort(); };
+  }, [canAssignRequest, getAccessToken, request, technicianQueryKey]);
 
   function handleRetry() {
     setLoading(true);
@@ -773,7 +854,226 @@ function RequestDetailView({ requestId }: { requestId: string }) {
     }
   }
 
+  function getTechnicianActionErrorMessage(caughtError: unknown): string {
+    if (caughtError instanceof RequestApiError) {
+      if (caughtError.status === 401) return t("technicianWork.sessionExpired");
+      if (caughtError.status === 403) return t("technicianWork.notAssigned");
+      if (caughtError.status === 404) return t("technicianWork.notFound");
+      if (caughtError.status === 409) return t("technicianWork.conflict");
+      if (caughtError.code === "INVALID_STATUS_TRANSITION") return t("technicianWork.statusChanged");
+      if (caughtError.code === "VALIDATION_ERROR") return t("technicianWork.validationError");
+    }
+    return caughtError instanceof Error && caughtError.message
+      ? caughtError.message
+      : t("technicianWork.error");
+  }
+
+  async function refreshTechnicianRequest(accessToken?: string) {
+    if (!request) return;
+    try {
+      const token = accessToken ?? await getAccessToken();
+      const refreshedRequest = await getMaintenanceRequest(token, request.id);
+      setRequest(refreshedRequest);
+      setHistoryReloadKey((current) => current + 1);
+    } catch (caughtError: unknown) {
+      if (
+        caughtError instanceof RequestApiError &&
+        [401, 403, 404].includes(caughtError.status ?? 0)
+      ) {
+        setRequest(null);
+        setErrorState(classifyRequestDetailError(caughtError));
+      } else {
+        setTechnicianActionRefreshWarning(true);
+      }
+    }
+  }
+
+  async function handleConfirmTechnicianAction() {
+    if (!request || !pendingTechnicianAction || technicianActionLock.current || isTechnicianActionPending) return;
+
+    const trimmedNotes = resolutionNotes.trim();
+    if (
+      pendingTechnicianAction === "resolve" &&
+      (trimmedNotes.length < 1 || trimmedNotes.length > MAX_RESOLUTION_NOTES_LENGTH)
+    ) {
+      setResolutionNotesError(t("technicianWork.resolutionNotesError"));
+      return;
+    }
+
+    technicianActionLock.current = true;
+    setIsTechnicianActionPending(true);
+    setTechnicianActionError("");
+    setResolutionNotesError("");
+    setTechnicianActionSuccess("");
+    setTechnicianActionRefreshWarning(false);
+
+    try {
+      const accessToken = await getAccessToken();
+      const updatedRequest = pendingTechnicianAction === "start"
+        ? await startTechnicianWork(accessToken, request.id)
+        : await resolveTechnicianWork(accessToken, request.id, trimmedNotes);
+      let persistedRequest = updatedRequest;
+      try {
+        persistedRequest = await getMaintenanceRequest(accessToken, request.id);
+      } catch (refreshError: unknown) {
+        if (
+          refreshError instanceof RequestApiError &&
+          [401, 403, 404].includes(refreshError.status ?? 0)
+        ) {
+          setRequest(null);
+          setErrorState(classifyRequestDetailError(refreshError));
+          setPendingTechnicianAction(null);
+          return;
+        }
+        setTechnicianActionRefreshWarning(true);
+      }
+      // Both values come from successful backend responses; no status is set optimistically.
+      setRequest(persistedRequest);
+      setHistoryReloadKey((current) => current + 1);
+      setTechnicianActionSuccess(t("technicianWork.updatedStatus", {
+        status: t(requestStatusTranslationKeys[persistedRequest.status]),
+      }));
+      setPendingTechnicianAction(null);
+      setResolutionNotes("");
+    } catch (caughtError: unknown) {
+      setTechnicianActionError(getTechnicianActionErrorMessage(caughtError));
+      if (
+        caughtError instanceof RequestApiError &&
+        (caughtError.status === 409 || caughtError.code === "INVALID_STATUS_TRANSITION")
+      ) {
+        setPendingTechnicianAction(null);
+        await refreshTechnicianRequest();
+      } else if (
+        caughtError instanceof RequestApiError &&
+        [401, 403, 404].includes(caughtError.status ?? 0)
+      ) {
+        setRequest(null);
+        setErrorState(classifyRequestDetailError(caughtError));
+      } else if (
+        caughtError instanceof Error &&
+        /session.*expired|sign in again|could not be refreshed/i.test(caughtError.message)
+      ) {
+        setRequest(null);
+        setErrorState({ kind: "unauthorized" });
+      }
+    } finally {
+      technicianActionLock.current = false;
+      setIsTechnicianActionPending(false);
+    }
+  }
+
+  async function handleConfirmAdminAction() {
+    if (!request || !pendingAdminAction || adminActionLock.current) return;
+    adminActionLock.current = true;
+    setIsAdminActionPending(true);
+    setAdminActionError("");
+    setAdminActionSuccess("");
+    try {
+      const accessToken = await getAccessToken();
+      const updatedRequest = await performAdminRequestWorkflowAction(
+        accessToken,
+        request.id,
+        pendingAdminAction,
+      );
+      setRequest((current) =>
+        current && haveSameAttachments(current.attachments, updatedRequest.attachments)
+          ? { ...updatedRequest, attachments: current.attachments }
+          : updatedRequest,
+      );
+      const statusKey: TranslationKey = updatedRequest.status === "UNDER_REVIEW"
+        ? "status.underReview"
+        : updatedRequest.status === "APPROVED"
+          ? "status.approved"
+          : "status.rejected";
+      setAdminActionSuccess(t("adminWorkflow.success", { status: t(statusKey) }));
+      setPendingAdminAction(null);
+    } catch (caughtError: unknown) {
+      setAdminActionError(
+        caughtError instanceof Error && caughtError.message
+          ? caughtError.message
+          : t("adminWorkflow.error"),
+      );
+    } finally {
+      adminActionLock.current = false;
+      setIsAdminActionPending(false);
+    }
+  }
+
+  function getAssignmentErrorMessage(caughtError: unknown): string {
+    if (caughtError instanceof RequestApiError) {
+      if (caughtError.status === 401) return t("adminAssignment.unauthorized");
+      if (caughtError.status === 403) return t("adminAssignment.forbidden");
+      if (caughtError.status === 404) return t("adminAssignment.notFound");
+      if (caughtError.status === 409) return t("adminAssignment.conflict");
+      if (caughtError.status === 400) return t("adminAssignment.invalid");
+    }
+    return caughtError instanceof Error && caughtError.message
+      ? caughtError.message
+      : t("adminAssignment.error");
+  }
+
+  async function handleConfirmAssignment() {
+    const technician = technicians.find((item) => item.id === selectedTechnicianId);
+    if (
+      !request || !canAssignRequest || !technician ||
+      assignmentLock.current || isAssigning
+    ) return;
+
+    assignmentLock.current = true;
+    setIsAssigning(true);
+    setAssignmentError("");
+    setAssignmentSuccess("");
+    setAssignmentRefreshWarning(false);
+    try {
+      const accessToken = await getAccessToken();
+      const assignedRequest = await assignMaintenanceRequest(
+        accessToken,
+        request.id,
+        technician.id,
+      );
+      setRequest(assignedRequest);
+      setAssignmentSuccess(t("adminAssignment.success", {
+        technician: assignedRequest.assignedTechnician?.displayName ?? technician.displayName,
+      }));
+      setAssignmentDialogOpen(false);
+      setSelectedTechnicianId("");
+      try {
+        const refreshedRequest = await getMaintenanceRequest(accessToken, request.id);
+        setRequest(refreshedRequest);
+      } catch {
+        setAssignmentRefreshWarning(true);
+      }
+    } catch (caughtError: unknown) {
+      setAssignmentError(getAssignmentErrorMessage(caughtError));
+      if (caughtError instanceof RequestApiError && caughtError.status === 409) {
+        try {
+          const refreshedRequest = await getMaintenanceRequest(await getAccessToken(), request.id);
+          setRequest(refreshedRequest);
+        } catch {
+          // Keep the persisted details already on screen and leave the conflict message visible.
+        }
+      }
+    } finally {
+      assignmentLock.current = false;
+      setIsAssigning(false);
+    }
+  }
+
+  function adminActionLabel(action: "review" | "approve" | "reject"): string {
+    return t(`adminWorkflow.${action}` as TranslationKey);
+  }
+
+  const techniciansLoading = canAssignRequest && techniciansLoadedKey !== technicianQueryKey;
+  const selectedTechnician = technicians.find((item) => item.id === selectedTechnicianId) ?? null;
+  const technicianRequestUnauthorized = technicianError instanceof RequestApiError && technicianError.status === 401;
+
   const canCancel = request ? canCancelMaintenanceRequest(request, profile) : false;
+  const isAdmin = profile?.role === "ADMIN" && location.pathname.startsWith("/admin/");
+  const canStartTechnicianWork = isTechnicianRoute && request?.status === "ASSIGNED";
+  const canResolveTechnicianWork = isTechnicianRoute && request?.status === "IN_PROGRESS";
+  const canReview = isAdmin && request?.status === "SUBMITTED";
+  const canApprove = isAdmin && request?.status === "UNDER_REVIEW";
+  const canReject = isAdmin && (request?.status === "SUBMITTED" || request?.status === "UNDER_REVIEW");
   const effectivePriority = request
     ? getEffectiveRequestPriority(request.priority)
     : "MEDIUM";
@@ -786,7 +1086,7 @@ function RequestDetailView({ requestId }: { requestId: string }) {
         errorState ? "request-detail-feedback-title" : "request-detail-title"
       }
     >
-      <Link className="request-detail-back" to="/requests">
+      <Link className="request-detail-back" to={returnTo}>
         {t("requests.back")}
       </Link>
 
@@ -798,7 +1098,7 @@ function RequestDetailView({ requestId }: { requestId: string }) {
             title={t("requests.notFoundTitle")}
             message={t("requests.notFoundMessage")}
             action={(
-              <Link className="ui-button ui-button--outline request-detail-feedback__link" to="/requests">
+              <Link className="ui-button ui-button--outline request-detail-feedback__link" to={returnTo}>
                 {t("requests.backToList")}
               </Link>
             )}
@@ -818,7 +1118,7 @@ function RequestDetailView({ requestId }: { requestId: string }) {
             title={t("requests.forbiddenTitle")}
             message={t("requests.forbiddenMessage")}
             action={(
-              <Link className="ui-button ui-button--outline request-detail-feedback__link" to="/requests">
+              <Link className="ui-button ui-button--outline request-detail-feedback__link" to={returnTo}>
                 {t("requests.backToList")}
               </Link>
             )}
@@ -909,7 +1209,76 @@ function RequestDetailView({ requestId }: { requestId: string }) {
                 </time>
               </dd>
             </div>
+            {request.assignedTechnicianId && (
+              <div>
+                <dt>{t("adminAssignment.assignedTechnician")}</dt>
+                <dd>{request.assignedTechnician?.displayName ?? t("adminAssignment.technicianUnavailable")}</dd>
+              </div>
+            )}
           </dl>
+
+          {request.assignedTechnicianId && (
+            <p className="form-message" role="note">{t("adminAssignment.requesterLock")}</p>
+          )}
+
+          {assignmentSuccess && <p className="request-detail-notice" role="status">{assignmentSuccess}</p>}
+          {assignmentRefreshWarning && <p className="form-message" role="status">{t("adminAssignment.refreshWarning")}</p>}
+
+          {canAssignRequest && (
+            <section className="admin-assignment" aria-labelledby="admin-assignment-title">
+              <h2 id="admin-assignment-title">{t("adminAssignment.title")}</h2>
+              <p>{t("adminAssignment.description")}</p>
+              {techniciansLoading ? (
+                <p className="requests-state" role="status">{t("adminAssignment.loadingTechnicians")}</p>
+              ) : technicianError ? (
+                <div className="requests-state requests-state--error" role="alert">
+                  <p>{getAssignmentErrorMessage(technicianError)}</p>
+                  {technicianRequestUnauthorized ? (
+                    <Link className="ui-button ui-button--outline" to="/login">{t("route.returnToSignIn")}</Link>
+                  ) : (
+                    <Button variant="secondary" type="button" onClick={() => { setTechnicianError(null); setTechnicianRetryKey((value) => value + 1); }}>{t("adminAssignment.retryTechnicians")}</Button>
+                  )}
+                </div>
+              ) : technicians.length === 0 ? (
+                <p className="requests-state" role="status">{t("adminAssignment.noTechnicians")}</p>
+              ) : (
+                <div className="admin-assignment__controls">
+                  <div className="form-field">
+                    <label htmlFor="admin-assignment-technician">{t("adminAssignment.selectTechnician")}</label>
+                    <select
+                      id="admin-assignment-technician"
+                      value={selectedTechnicianId}
+                      disabled={isAssigning}
+                      onChange={(event) => setSelectedTechnicianId(event.target.value)}
+                    >
+                      <option value="">{t("adminAssignment.chooseTechnician")}</option>
+                      {technicians.map((technician) => (
+                        <option key={technician.id} value={technician.id}>
+                          {technician.displayName} — {technician.email}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <Button
+                    variant="primary"
+                    type="button"
+                    disabled={!selectedTechnician || isAssigning}
+                    onClick={() => { setAssignmentError(""); setAssignmentDialogOpen(true); }}
+                  >
+                    {t("adminAssignment.assign")}
+                  </Button>
+                </div>
+              )}
+              {assignmentError && (
+                <div className="form-error" role="alert">
+                  <p>{assignmentError}</p>
+                  {assignmentError === t("adminAssignment.unauthorized") && (
+                    <Link to="/login">{t("route.returnToSignIn")}</Link>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
           <RequestAttachmentsSection
             key={request.id}
@@ -919,7 +1288,7 @@ function RequestDetailView({ requestId }: { requestId: string }) {
           />
 
           <RequestHistorySection
-            key={`${request.id}:${request.status}`}
+            key={`${request.id}:${request.status}:${historyReloadKey}`}
             requestId={request.id}
             language={language}
           />
@@ -933,6 +1302,39 @@ function RequestDetailView({ requestId }: { requestId: string }) {
             >
               {cancelSuccess}
             </p>
+          )}
+
+          {adminActionSuccess && <p className="request-detail-notice" role="status">{adminActionSuccess}</p>}
+          {adminActionError && <p className="form-error" role="alert">{adminActionError}</p>}
+
+          {technicianActionSuccess && <p className="request-detail-notice" role="status">{technicianActionSuccess}</p>}
+          {technicianActionRefreshWarning && <p className="form-message" role="status">{t("technicianWork.refreshWarning")}</p>}
+          {technicianActionError && pendingTechnicianAction === null && <p className="form-error" role="alert">{technicianActionError}</p>}
+
+          {(canStartTechnicianWork || canResolveTechnicianWork) && (
+            <section className="technician-work-actions" aria-labelledby="technician-work-actions-title">
+              <div>
+                <h2 id="technician-work-actions-title">{t("technicianWork.actionsTitle")}</h2>
+                <p>{canStartTechnicianWork ? t("technicianWork.startDescription") : t("technicianWork.resolveDescription")}</p>
+              </div>
+              {canStartTechnicianWork ? (
+                <Button variant="secondary" type="button" onClick={() => { setTechnicianActionError(""); setPendingTechnicianAction("start"); }}>
+                  {t("technicianWork.start")}
+                </Button>
+              ) : (
+                <Button variant="primary" type="button" onClick={() => { setTechnicianActionError(""); setResolutionNotesError(""); setPendingTechnicianAction("resolve"); }}>
+                  {t("technicianWork.resolve")}
+                </Button>
+              )}
+            </section>
+          )}
+
+          {(canReview || canApprove || canReject) && (
+            <div className="request-detail-actions" aria-label={t("adminWorkflow.actions")}>
+              {canReview && <Button variant="secondary" type="button" onClick={() => { setAdminActionError(""); setPendingAdminAction("review"); }}>{t("adminWorkflow.review")}</Button>}
+              {canApprove && <Button variant="primary" type="button" onClick={() => { setAdminActionError(""); setPendingAdminAction("approve"); }}>{t("adminWorkflow.approve")}</Button>}
+              {canReject && <Button variant="danger" type="button" onClick={() => { setAdminActionError(""); setPendingAdminAction("reject"); }}>{t("adminWorkflow.reject")}</Button>}
+            </div>
           )}
 
           {canCancel && (
@@ -1007,6 +1409,90 @@ function RequestDetailView({ requestId }: { requestId: string }) {
               </p>
             )}
           </Dialog>
+
+          <Dialog
+            open={pendingAdminAction !== null}
+            title={t("adminWorkflow.confirmTitle", { action: pendingAdminAction ? adminActionLabel(pendingAdminAction).toLowerCase() : "" })}
+            closeLabel={t("dialog.close")}
+            onOpenChange={(open) => { if (!open && !isAdminActionPending) setPendingAdminAction(null); }}
+            dismissible={!isAdminActionPending}
+            actions={(
+              <>
+                <Button variant="outline" type="button" disabled={isAdminActionPending} onClick={() => setPendingAdminAction(null)}>{t("adminWorkflow.cancel")}</Button>
+                <Button variant={pendingAdminAction === "reject" ? "danger" : "primary"} type="button" loading={isAdminActionPending} loadingLabel={t("adminWorkflow.processing")} onClick={() => void handleConfirmAdminAction()}>{isAdminActionPending ? t("adminWorkflow.processing") : pendingAdminAction ? adminActionLabel(pendingAdminAction) : t("adminWorkflow.confirm")}</Button>
+              </>
+            )}
+          >
+            <p>{t("adminWorkflow.confirmDescription", { action: pendingAdminAction ? adminActionLabel(pendingAdminAction).toLowerCase() : "" })}</p>
+            <p className="cancel-dialog__target"><strong>{request.requestNumber}</strong> — {request.title}</p>
+          </Dialog>
+
+          <Dialog
+            open={assignmentDialogOpen}
+            title={t("adminAssignment.confirmTitle")}
+            closeLabel={t("dialog.close")}
+            onOpenChange={(open) => { if (!open && !isAssigning) setAssignmentDialogOpen(false); }}
+            dismissible={!isAssigning}
+            actions={(
+              <>
+                <Button variant="outline" type="button" disabled={isAssigning} onClick={() => setAssignmentDialogOpen(false)}>{t("adminAssignment.cancel")}</Button>
+                <Button variant="primary" type="button" loading={isAssigning} loadingLabel={t("adminAssignment.assigning")} disabled={!selectedTechnician} onClick={() => void handleConfirmAssignment()}>{isAssigning ? t("adminAssignment.assigning") : t("adminAssignment.confirm")}</Button>
+              </>
+            )}
+          >
+            <p>{t("adminAssignment.confirmDescription")}</p>
+            <p className="cancel-dialog__target"><strong>{request.requestNumber}</strong> — {request.title}</p>
+            {selectedTechnician && <p className="cancel-dialog__target"><strong>{selectedTechnician.displayName}</strong> — {selectedTechnician.email}</p>}
+          </Dialog>
+
+          <Dialog
+            open={pendingTechnicianAction !== null}
+            title={pendingTechnicianAction === "start" ? t("technicianWork.startTitle") : t("technicianWork.resolveTitle")}
+            closeLabel={t("dialog.close")}
+            onOpenChange={(open) => { if (!open && !isTechnicianActionPending) setPendingTechnicianAction(null); }}
+            dismissible={!isTechnicianActionPending}
+            actions={(
+              <>
+                <Button variant="outline" type="button" disabled={isTechnicianActionPending} onClick={() => setPendingTechnicianAction(null)}>{t("technicianWork.cancel")}</Button>
+                <Button
+                  variant="primary"
+                  type="button"
+                  loading={isTechnicianActionPending}
+                  loadingLabel={t("technicianWork.submitting")}
+                  onClick={() => void handleConfirmTechnicianAction()}
+                >
+                  {isTechnicianActionPending ? t("technicianWork.submitting") : pendingTechnicianAction === "start" ? t("technicianWork.confirmStart") : t("technicianWork.confirmResolve")}
+                </Button>
+              </>
+            )}
+          >
+            <p>{pendingTechnicianAction === "start" ? t("technicianWork.startConfirmDescription") : t("technicianWork.resolveConfirmDescription")}</p>
+            <p className="cancel-dialog__target"><strong>{request.requestNumber}</strong> — {request.title}</p>
+            {pendingTechnicianAction === "resolve" && (
+              <div className="form-field">
+                <label htmlFor="technician-resolution-notes">{t("technicianWork.resolutionNotes")}</label>
+                <textarea
+                  id="technician-resolution-notes"
+                  value={resolutionNotes}
+                  required
+                  maxLength={MAX_RESOLUTION_NOTES_LENGTH}
+                  disabled={isTechnicianActionPending}
+                  aria-invalid={resolutionNotesError ? true : undefined}
+                  aria-describedby={resolutionNotesError ? "technician-resolution-error" : "technician-resolution-help"}
+                  onChange={(event) => {
+                    setResolutionNotes(event.target.value);
+                    setResolutionNotesError("");
+                    setTechnicianActionError("");
+                  }}
+                />
+                <span className="field-helper" id="technician-resolution-help">
+                  {t("technicianWork.resolutionNotesHelper", { count: resolutionNotes.length, max: MAX_RESOLUTION_NOTES_LENGTH })}
+                </span>
+                {resolutionNotesError && <span className="field-error" id="technician-resolution-error">{resolutionNotesError}</span>}
+              </div>
+            )}
+            {technicianActionError && pendingTechnicianAction !== null && <p className="form-error" role="alert">{technicianActionError}</p>}
+          </Dialog>
         </>
       ) : null}
     </section>
@@ -1015,6 +1501,12 @@ function RequestDetailView({ requestId }: { requestId: string }) {
 
 export function RequestDetailPage() {
   const { requestId } = useParams<{ requestId: string }>();
+  const location = useLocation();
+  const returnTo = location.pathname.startsWith("/admin/")
+    ? "/admin/requests"
+    : location.pathname.startsWith("/technician/")
+      ? "/technician/dashboard"
+      : "/requests";
   const { t } = useLanguage();
 
   if (!isValidUuid(requestId)) {
@@ -1023,7 +1515,7 @@ export function RequestDetailPage() {
         className="request-detail-panel"
         aria-labelledby="request-detail-feedback-title"
       >
-        <Link className="request-detail-back" to="/requests">
+        <Link className="request-detail-back" to={returnTo}>
           {t("requests.back")}
         </Link>
         <RequestDetailFeedbackPanel
@@ -1032,7 +1524,7 @@ export function RequestDetailPage() {
           action={(
             <Link
               className="ui-button ui-button--outline request-detail-feedback__link"
-              to="/requests"
+              to={returnTo}
             >
               {t("requests.backToList")}
             </Link>

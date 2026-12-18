@@ -17,6 +17,9 @@ import { registerAccount } from "./features/auth/api/authApi";
 import type { SignInCredentials } from "./features/auth/types";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { AdminDashboardPage } from "./features/dashboard/AdminDashboardPage";
+import { AdminRequestQueuePage } from "./features/requests/components/AdminRequestQueuePage";
+import { TechnicianDashboardPage } from "./features/dashboard/TechnicianDashboardPage";
+import { AdminUsersPage } from "./features/users/AdminUsersPage";
 import { HomePage } from "./features/home/HomePage";
 import ProfilePage from "./features/profile/ProfilePage";
 import { approvedRoles } from "./features/profile/types";
@@ -24,6 +27,7 @@ import { getBackendHealth } from "./lib/healthApi";
 import { EmailVerificationPage } from "./features/auth/components/EmailVerificationPage";
 import { MyRequestsPage } from "./features/requests/components/MyRequestsPage";
 import { RequestDetailPage } from "./features/requests/components/RequestDetailPage";
+import { RequestSubmissionPage } from "./features/requests/components/RequestSubmissionPage";
 import { LanguageProvider, useLanguage } from "./lib/LanguageContext";
 
 function getSavedTheme(): ThemePreference {
@@ -162,6 +166,13 @@ function AppRoutes() {
             <Route path="/profile" element={<ProfilePage />} />
             <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
               <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+              <Route path="/admin/requests" element={<AdminRequestQueuePage />} />
+              <Route path="/admin/users" element={<AdminUsersPage />} />
+              <Route path="/admin/requests/:requestId" element={<RequestDetailPage />} />
+            </Route>
+            <Route element={<ProtectedRoute allowedRoles={["TECHNICIAN"]} />}>
+              <Route path="/technician/dashboard" element={<TechnicianDashboardPage />} />
+              <Route path="/technician/requests/:requestId" element={<RequestDetailPage />} />
             </Route>
           </Route>
         </Route>
@@ -181,6 +192,7 @@ function AppRoutes() {
             }
           >
             <Route path="/requests" element={<MyRequestsPage />} />
+            <Route path="/requests/new" element={<RequestSubmissionPage />} />
             <Route path="/requests/:requestId" element={<RequestDetailPage />} />
           </Route>
         </Route>

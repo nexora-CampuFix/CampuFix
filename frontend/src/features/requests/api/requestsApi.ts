@@ -6,6 +6,7 @@ import type {
   MaintenanceRequest,
   MaintenanceRequestListMeta,
   MaintenanceRequestPriority,
+  MaintenanceRequestListQuery,
   MaintenanceRequestStatus,
   StatusHistory,
   TechnicianSummary,
@@ -204,14 +205,25 @@ async function requestSingleMaintenanceRequest(
 
 export async function listMaintenanceRequests(
   accessToken: string,
-  page: number,
-  limit: number,
-  signal?: AbortSignal,
+  pageOrQuery: number | MaintenanceRequestListQuery,
+  limitOrSignal?: number | AbortSignal,
+  legacySignal?: AbortSignal,
 ): Promise<{ requests: MaintenanceRequest[]; meta: MaintenanceRequestListMeta }> {
-  const params = new URLSearchParams({
-    page: String(page),
-    limit: String(limit),
-  });
+  const query: MaintenanceRequestListQuery = typeof pageOrQuery === "number"
+    ? { page: pageOrQuery, limit: typeof limitOrSignal === "number" ? limitOrSignal : 25 }
+    : pageOrQuery;
+  const signal = typeof pageOrQuery === "number"
+    ? legacySignal ?? (limitOrSignal instanceof AbortSignal ? limitOrSignal : undefined)
+    : (limitOrSignal instanceof AbortSignal ? limitOrSignal : undefined);
+  const params = new URLSearchParams({ page: String(query.page), limit: String(query.limit) });
+  query.status?.forEach((status) => params.append("status", status));
+  if (query.priority) params.set("priority", query.priority);
+  if (query.campusId) params.set("campusId", query.campusId);
+  if (query.blockId) params.set("blockId", query.blockId);
+  if (query.categoryId) params.set("categoryId", query.categoryId);
+  if (query.search?.trim()) params.set("search", query.search.trim());
+  if (query.sortBy) params.set("sortBy", query.sortBy);
+  if (query.sortOrder) params.set("sortOrder", query.sortOrder);
   const response = await fetch(
     `${getApiBaseUrl()}/api/v1/requests?${params.toString()}`,
     {
@@ -244,7 +256,11 @@ export async function listMaintenanceRequests(
       !isRecord(request.category) ||
       typeof request.category.name !== "string" ||
       !isRecord(request.campus) ||
-      typeof request.campus.name !== "string"
+      typeof request.campus.name !== "string" ||
+      (request.requester !== undefined && request.requester !== null &&
+        (!isRecord(request.requester) ||
+          typeof request.requester.displayName !== "string" ||
+          typeof request.requester.email !== "string"))
     ) {
       throw new Error("The request service returned an invalid response.");
     }
@@ -271,6 +287,132 @@ export async function listMaintenanceRequests(
   };
 }
 
+export interface AssignableTechnician {
+  id: string;
+  displayName: string;
+  email: string;
+}
+
+export async function listActiveTechnicians(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<AssignableTechnician[]> {
+  async function loadPage(page: number): Promise<{ users: unknown[]; totalPages: number }> {
+    const params = new URLSearchParams({
+      role: "TECHNICIAN",
+      accountStatus: "ACTIVE",
+      page: String(page),
+      limit: "100",
+    });
+    const response = await fetch(`${getApiBaseUrl()}/api/v1/users?${params}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal,
+    });
+    const payload = await parseApiJson(response, "The technician list failed");
+    if (
+      !isRecord(payload) ||
+      !isRecord(payload.data) ||
+      !Array.isArray(payload.data.users) ||
+      !isRecord(payload.meta) ||
+      typeof payload.meta.totalPages !== "number" ||
+      !Number.isInteger(payload.meta.totalPages) ||
+      payload.meta.totalPages < 1
+    ) {
+      throw new RequestApiError("The technician service returned an invalid response.");
+    }
+    return { users: payload.data.users, totalPages: payload.meta.totalPages };
+  }
+
+  const firstPage = await loadPage(1);
+  const remainingPages = await Promise.all(
+    Array.from({ length: Math.max(0, firstPage.totalPages - 1) }, (_, index) =>
+      loadPage(index + 2),
+    ),
+  );
+  const users = [...firstPage.users, ...remainingPages.flatMap(({ users: pageUsers }) => pageUsers)];
+  const technicians: AssignableTechnician[] = [];
+  for (const user of users) {
+    if (
+      !isRecord(user) ||
+      typeof user.id !== "string" ||
+      typeof user.displayName !== "string" ||
+      typeof user.email !== "string" ||
+      user.role !== "TECHNICIAN" ||
+      user.accountStatus !== "ACTIVE"
+    ) {
+      throw new RequestApiError("The technician service returned an invalid response.");
+    }
+    technicians.push({ id: user.id, displayName: user.displayName, email: user.email });
+  }
+  return [...new Map(technicians.map((technician) => [technician.id, technician])).values()];
+}
+
+export function assignMaintenanceRequest(
+  accessToken: string,
+  requestId: string,
+  technicianId: string,
+): Promise<MaintenanceRequest> {
+  return requestSingleMaintenanceRequest(
+    `${getApiBaseUrl()}/api/v1/requests/${encodeURIComponent(requestId)}/assign`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ technicianId }),
+    },
+    "The technician assignment failed",
+  );
+}
+
+export function startTechnicianWork(
+  accessToken: string,
+  requestId: string,
+): Promise<MaintenanceRequest> {
+  return requestSingleMaintenanceRequest(
+    `${getApiBaseUrl()}/api/v1/requests/${encodeURIComponent(requestId)}/start`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({}),
+    },
+    "Starting work failed",
+  );
+}
+
+export const MAX_RESOLUTION_NOTES_LENGTH = 2000;
+
+export function resolveTechnicianWork(
+  accessToken: string,
+  requestId: string,
+  resolutionNotes: string,
+): Promise<MaintenanceRequest> {
+  const trimmedNotes = resolutionNotes.trim();
+  if (trimmedNotes.length < 1 || trimmedNotes.length > MAX_RESOLUTION_NOTES_LENGTH) {
+    throw new RequestApiError(
+      `Resolution notes must contain 1 to ${MAX_RESOLUTION_NOTES_LENGTH} characters.`,
+      { code: "VALIDATION_ERROR" },
+    );
+  }
+
+  return requestSingleMaintenanceRequest(
+    `${getApiBaseUrl()}/api/v1/requests/${encodeURIComponent(requestId)}/resolve`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ resolutionNotes: trimmedNotes }),
+    },
+    "Resolving the request failed",
+  );
+}
+
 export function getMaintenanceRequest(
   accessToken: string,
   requestId: string,
@@ -286,6 +428,111 @@ export function getMaintenanceRequest(
     },
     "The request detail failed",
   );
+}
+
+export type AdminRequestWorkflowAction = "review" | "approve" | "reject";
+
+export function performAdminRequestWorkflowAction(
+  accessToken: string,
+  requestId: string,
+  action: AdminRequestWorkflowAction,
+): Promise<MaintenanceRequest> {
+  return requestSingleMaintenanceRequest(
+    `${getApiBaseUrl()}/api/v1/requests/${encodeURIComponent(requestId)}/${action}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({}),
+    },
+    `The request could not be ${action === "review" ? "moved into review" : action === "approve" ? "approved" : "rejected"}`,
+  );
+}
+
+export interface CreateMaintenanceRequestInput {
+  title: string;
+  description: string;
+  categoryId: string;
+  campusId: string;
+  blockId: string;
+  floorId: string | null;
+  roomId: string | null;
+  additionalLocationDetails: string | null;
+}
+
+export async function createMaintenanceRequest(
+  accessToken: string,
+  input: CreateMaintenanceRequestInput,
+  idempotencyKey: string,
+): Promise<MaintenanceRequest> {
+  return requestSingleMaintenanceRequest(
+    getApiBaseUrl() + "/api/v1/requests",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + accessToken,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(input),
+    },
+    "The maintenance request could not be submitted",
+  );
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("An image could not be read."));
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("An image could not be read."));
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function uploadMaintenanceRequestAttachments(
+  accessToken: string,
+  requestId: string,
+  files: readonly File[],
+): Promise<AttachmentSummary[]> {
+  const encodedFiles = await Promise.all(
+    files.map(async (file) => {
+      const dataUrl = await readFileAsDataUrl(file);
+      const contentBase64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+      return { fileName: file.name, mimeType: file.type, contentBase64 };
+    }),
+  );
+
+  const response = await fetch(
+    getApiBaseUrl() + "/api/v1/requests/" + encodeURIComponent(requestId) + "/attachments",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + accessToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ files: encodedFiles }),
+    },
+  );
+  const payload = await parseApiJson(response, "The request images could not be uploaded");
+
+  if (
+    !isRecord(payload) ||
+    !isRecord(payload.data) ||
+    !Array.isArray(payload.data.attachments) ||
+    !payload.data.attachments.every(isValidAttachmentSummary)
+  ) {
+    throw new Error("The attachment service returned an invalid response.");
+  }
+
+  return payload.data.attachments;
 }
 
 function resolveAttachmentFetchUrl(
