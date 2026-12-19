@@ -248,6 +248,110 @@ ADMIN only (`401 UNAUTHORIZED` if unauthenticated, `403 FORBIDDEN` for non-admin
 }
 ```
 
+## Admin Reports (Implemented)
+
+### GET /api/v1/admin/reports
+
+ADMIN only (`401 UNAUTHORIZED` if unauthenticated, `403 FORBIDDEN` for non-admin roles, `403 ACCOUNT_SUSPENDED` for suspended accounts). Read-only formal reporting endpoint that aggregates persisted maintenance requests, reference data, and durable `RequestStatusHistory` events without returning requester personal data or attachment content.
+
+**Query Parameters (all optional, combined consistently across every aggregate):**
+- `startDate` (`YYYY-MM-DD` UTC start-of-day or ISO-8601 datetime with timezone; filters `MaintenanceRequest.createdAt >= startDate`)
+- `endDate` (`YYYY-MM-DD` UTC end-of-day or ISO-8601 datetime with timezone; filters `MaintenanceRequest.createdAt <= endDate`; must be `>= startDate`)
+- `status` (single, comma-separated, or repeated values from the 8 approved `RequestStatus` values: `SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `REJECTED`, `CANCELLED`)
+- `priority` (single, comma-separated, or repeated values from `LOW`, `MEDIUM`, `HIGH`)
+- `categoryId` (UUID of an existing maintenance category; `400 INVALID_CATEGORY` if unknown)
+- `campusId` (UUID of an existing campus; `400 INVALID_LOCATION_HIERARCHY` if unknown)
+- `blockId` (UUID of an existing building/block; `400 INVALID_LOCATION_HIERARCHY` if unknown or if it does not belong to `campusId`)
+- `granularity` (`day` | `week`, default `day`)
+
+**Success Response (200 OK):**
+```json
+{
+  "data": {
+    "report": {
+      "generatedAt": "2026-12-19T08:30:00.000Z",
+      "appliedFilters": {
+        "startDate": "2026-12-01T00:00:00.000Z",
+        "endDate": "2026-12-19T23:59:59.999Z",
+        "statuses": [],
+        "priorities": [],
+        "categoryId": null,
+        "categoryName": null,
+        "campusId": null,
+        "campusName": null,
+        "blockId": null,
+        "blockName": null,
+        "granularity": "day"
+      },
+      "total": 12,
+      "resolutionSummary": {
+        "resolved": 4,
+        "unresolved": 6,
+        "rejected": 1,
+        "cancelled": 1
+      },
+      "byStatus": {
+        "SUBMITTED": 2,
+        "UNDER_REVIEW": 1,
+        "APPROVED": 1,
+        "ASSIGNED": 1,
+        "IN_PROGRESS": 1,
+        "RESOLVED": 4,
+        "REJECTED": 1,
+        "CANCELLED": 1
+      },
+      "byCategory": [
+        { "categoryId": "uuid", "categoryName": "Electrical & Lighting", "isActive": true, "count": 5 }
+      ],
+      "byPriority": {
+        "LOW": 2,
+        "MEDIUM": 7,
+        "HIGH": 3,
+        "unassigned": 0
+      },
+      "byLocation": [
+        {
+          "campusId": "uuid",
+          "campusName": "Engineering Faculty Campus",
+          "campusCode": "ENG",
+          "isActive": true,
+          "count": 8,
+          "buildings": [
+            { "blockId": "uuid", "blockName": "Block B", "isActive": true, "count": 8 }
+          ]
+        }
+      ],
+      "activity": {
+        "granularity": "day",
+        "series": [
+          {
+            "bucketStart": "2026-12-18",
+            "bucketEnd": "2026-12-18",
+            "submittedCount": 3,
+            "lifecycleEvents": {
+              "SUBMITTED": 3,
+              "UNDER_REVIEW": 1,
+              "APPROVED": 0,
+              "ASSIGNED": 0,
+              "IN_PROGRESS": 0,
+              "RESOLVED": 1,
+              "REJECTED": 0,
+              "CANCELLED": 0
+            },
+            "totalLifecycleEvents": 5
+          }
+        ]
+      }
+    }
+  }
+}
+```
+
+- `resolutionSummary` follows an explicit grouping: `resolved` = `RESOLVED`; `unresolved` = `SUBMITTED + UNDER_REVIEW + APPROVED + ASSIGNED + IN_PROGRESS`; `rejected` = `REJECTED`; `cancelled` = `CANCELLED`.
+- `byCategory` includes active categories with `0` matching requests (and any inactive category with matching historical requests).
+- `byLocation` preserves persisted campus/building relationships without inventing location names (`blockId: null` appears only if persisted campus-level requests without a building exist).
+- Invalid date formats, reversed date ranges (`startDate > endDate`), unsupported enum values, unknown IDs, or mismatched `campusId`/`blockId` return `400`.
+
 ## Audit Logs (Implemented in P05)
 
 ### GET /api/v1/admin/audit-logs
@@ -510,7 +614,7 @@ identity information in technician DTOs.
 
 This is the API contract for CampuFix.
 Clearly distinguish planned endpoints from implemented endpoints:
-- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/invitations/validate`, `POST /api/v1/auth/invitations/accept`, `POST /api/v1/admin/invitations`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me`, `GET /api/v1/users`, `GET /api/v1/users/:userId`, `PATCH /api/v1/users/:userId/status`, `GET /api/v1/admin/dashboard/overview`, `GET /api/v1/admin/audit-logs`, reference data endpoints (`GET/POST/PATCH /api/v1/campuses`, `GET/POST/PATCH /api/v1/campuses/:campusId/blocks`, `PATCH /api/v1/blocks/:blockId`, `GET/POST/PATCH /api/v1/blocks/:blockId/floors`, `PATCH /api/v1/floors/:floorId`, `GET/POST/PATCH /api/v1/floors/:floorId/rooms`, `PATCH /api/v1/rooms/:roomId`, `GET/POST/PATCH /api/v1/categories`, `POST /api/v1/locations/validate`), maintenance request endpoints (`POST /api/v1/requests`, `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `POST /api/v1/requests/:requestId/cancel`, `GET /api/v1/requests/:requestId/status-history`, `GET /api/v1/requests/:requestId/assignment-history`), request workflow endpoints (`POST /api/v1/requests/:requestId/review`, `POST /api/v1/requests/:requestId/approve`, `POST /api/v1/requests/:requestId/reject`, `PATCH /api/v1/requests/:requestId/priority`, `POST /api/v1/requests/:requestId/assign`, `POST /api/v1/requests/:requestId/reassign`, `POST /api/v1/requests/:requestId/start`, `POST /api/v1/requests/:requestId/resolve`, `POST /api/v1/requests/:requestId/close`), full frontend API integration across all role-specific screens (P09), and end-to-end verification across all roles (P10).
+- Implemented: `GET /api/health`, `GET /api/v1/health`, `GET /api/v1/health/db`, `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/invitations/validate`, `POST /api/v1/auth/invitations/accept`, `POST /api/v1/admin/invitations`, `GET /api/v1/auth/me`, `GET /api/v1/users/me`, `PATCH /api/v1/users/me`, `GET /api/v1/users`, `GET /api/v1/users/:userId`, `PATCH /api/v1/users/:userId/status`, `GET /api/v1/admin/dashboard/overview`, `GET /api/v1/admin/reports`, `GET /api/v1/admin/audit-logs`, reference data endpoints (`GET/POST/PATCH /api/v1/campuses`, `GET/POST/PATCH /api/v1/campuses/:campusId/blocks`, `PATCH /api/v1/blocks/:blockId`, `GET/POST/PATCH /api/v1/blocks/:blockId/floors`, `PATCH /api/v1/floors/:floorId`, `GET/POST/PATCH /api/v1/floors/:floorId/rooms`, `PATCH /api/v1/rooms/:roomId`, `GET/POST/PATCH /api/v1/categories`, `POST /api/v1/locations/validate`), maintenance request endpoints (`POST /api/v1/requests`, `GET /api/v1/requests`, `GET /api/v1/requests/:requestId`, `POST /api/v1/requests/:requestId/cancel`, `GET /api/v1/requests/:requestId/status-history`, `GET /api/v1/requests/:requestId/assignment-history`), request workflow endpoints (`POST /api/v1/requests/:requestId/review`, `POST /api/v1/requests/:requestId/approve`, `POST /api/v1/requests/:requestId/reject`, `PATCH /api/v1/requests/:requestId/priority`, `POST /api/v1/requests/:requestId/assign`, `POST /api/v1/requests/:requestId/reassign`, `POST /api/v1/requests/:requestId/start`, `POST /api/v1/requests/:requestId/resolve`, `POST /api/v1/requests/:requestId/close`), full frontend API integration across all role-specific screens (P09), and end-to-end verification across all roles (P10).
 - Planned: None (all MVP phases P01–P10 complete).
 
 ## Account Lifecycle (Implemented in P04)

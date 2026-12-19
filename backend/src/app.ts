@@ -11,6 +11,7 @@ import { usersRouter } from "./modules/users/user.routes.js";
 import { adminInvitationsRouter } from "./modules/invitations/invitation.routes.js";
 import { adminAuditRouter } from "./modules/audit/audit.routes.js";
 import { adminDashboardRouter } from "./modules/admin/admin-dashboard.routes.js";
+import { adminReportsRouter } from "./modules/admin/admin-reports.routes.js";
 import { maintenanceRequestsRouter } from "./modules/maintenance-requests/maintenance-request.routes.js";
 import {
   blocksRouter,
@@ -79,11 +80,12 @@ export function createApp(): Express {
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/users", usersRouter);
 
-  // Admin-only account lifecycle, dashboard & audit routes
+  // Admin-only account lifecycle, dashboard, reports & audit routes
   app.use("/api/v1/admin/invitations", adminInvitationsRouter);
   app.use("/api/v1/admin/users", usersRouter);
   app.use("/api/v1/admin/audit-logs", adminAuditRouter);
   app.use("/api/v1/admin/dashboard", adminDashboardRouter);
+  app.use("/api/v1/admin/reports", adminReportsRouter);
 
   // Reference data routes (campuses, blocks, floors, rooms, categories, location validation)
   app.use("/api/v1/campuses", campusesRouter);

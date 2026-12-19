@@ -132,6 +132,151 @@ components:
               type: integer
               minimum: 0
 
+    AdminReport:
+      type: object
+      required:
+        - generatedAt
+        - appliedFilters
+        - total
+        - resolutionSummary
+        - byStatus
+        - byCategory
+        - byPriority
+        - byLocation
+        - activity
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        appliedFilters:
+          type: object
+          required:
+            - startDate
+            - endDate
+            - statuses
+            - priorities
+            - categoryId
+            - categoryName
+            - campusId
+            - campusName
+            - blockId
+            - blockName
+            - granularity
+          properties:
+            startDate: { type: string, format: date-time, nullable: true }
+            endDate: { type: string, format: date-time, nullable: true }
+            statuses:
+              type: array
+              items:
+                $ref: "#/components/schemas/RequestStatus"
+            priorities:
+              type: array
+              items:
+                $ref: "#/components/schemas/Priority"
+            categoryId: { type: string, format: uuid, nullable: true }
+            categoryName: { type: string, nullable: true }
+            campusId: { type: string, format: uuid, nullable: true }
+            campusName: { type: string, nullable: true }
+            blockId: { type: string, format: uuid, nullable: true }
+            blockName: { type: string, nullable: true }
+            granularity: { type: string, enum: [day, week] }
+        total:
+          type: integer
+          minimum: 0
+        resolutionSummary:
+          type: object
+          required: [resolved, unresolved, rejected, cancelled]
+          properties:
+            resolved: { type: integer, minimum: 0 }
+            unresolved: { type: integer, minimum: 0 }
+            rejected: { type: integer, minimum: 0 }
+            cancelled: { type: integer, minimum: 0 }
+        byStatus:
+          type: object
+          required:
+            - SUBMITTED
+            - UNDER_REVIEW
+            - APPROVED
+            - ASSIGNED
+            - IN_PROGRESS
+            - RESOLVED
+            - REJECTED
+            - CANCELLED
+          properties:
+            SUBMITTED: { type: integer, minimum: 0 }
+            UNDER_REVIEW: { type: integer, minimum: 0 }
+            APPROVED: { type: integer, minimum: 0 }
+            ASSIGNED: { type: integer, minimum: 0 }
+            IN_PROGRESS: { type: integer, minimum: 0 }
+            RESOLVED: { type: integer, minimum: 0 }
+            REJECTED: { type: integer, minimum: 0 }
+            CANCELLED: { type: integer, minimum: 0 }
+        byCategory:
+          type: array
+          items:
+            type: object
+            required: [categoryId, categoryName, isActive, count]
+            properties:
+              categoryId: { type: string, format: uuid }
+              categoryName: { type: string }
+              isActive: { type: boolean }
+              count: { type: integer, minimum: 0 }
+        byPriority:
+          type: object
+          required: [LOW, MEDIUM, HIGH, unassigned]
+          properties:
+            LOW: { type: integer, minimum: 0 }
+            MEDIUM: { type: integer, minimum: 0 }
+            HIGH: { type: integer, minimum: 0 }
+            unassigned: { type: integer, minimum: 0 }
+        byLocation:
+          type: array
+          items:
+            type: object
+            required: [campusId, campusName, campusCode, isActive, count, buildings]
+            properties:
+              campusId: { type: string, format: uuid }
+              campusName: { type: string }
+              campusCode: { type: string }
+              isActive: { type: boolean }
+              count: { type: integer, minimum: 0 }
+              buildings:
+                type: array
+                items:
+                  type: object
+                  required: [blockId, blockName, isActive, count]
+                  properties:
+                    blockId: { type: string, format: uuid, nullable: true }
+                    blockName: { type: string, nullable: true }
+                    isActive: { type: boolean, nullable: true }
+                    count: { type: integer, minimum: 0 }
+        activity:
+          type: object
+          required: [granularity, series]
+          properties:
+            granularity: { type: string, enum: [day, week] }
+            series:
+              type: array
+              items:
+                type: object
+                required: [bucketStart, bucketEnd, submittedCount, lifecycleEvents, totalLifecycleEvents]
+                properties:
+                  bucketStart: { type: string, format: date }
+                  bucketEnd: { type: string, format: date }
+                  submittedCount: { type: integer, minimum: 0 }
+                  lifecycleEvents:
+                    type: object
+                    properties:
+                      SUBMITTED: { type: integer, minimum: 0 }
+                      UNDER_REVIEW: { type: integer, minimum: 0 }
+                      APPROVED: { type: integer, minimum: 0 }
+                      ASSIGNED: { type: integer, minimum: 0 }
+                      IN_PROGRESS: { type: integer, minimum: 0 }
+                      RESOLVED: { type: integer, minimum: 0 }
+                      REJECTED: { type: integer, minimum: 0 }
+                      CANCELLED: { type: integer, minimum: 0 }
+                  totalLifecycleEvents: { type: integer, minimum: 0 }
+
     GenericResponse:
       type: object
       properties:
@@ -332,6 +477,56 @@ paths:
                         $ref: "#/components/schemas/AdminDashboardOverview"
         "401": { description: Unauthorized }
         "403": { description: Forbidden }
+
+  /admin/reports:
+    get:
+      summary: Get read-only aggregated maintenance reports with filters (ADMIN only)
+      description: Computes persisted aggregates for total volume, resolved/unresolved/rejected/cancelled summary, status, category (including zero-count active categories), application priority (LOW/MEDIUM/HIGH), campus/building relationships, and submission/lifecycle activity over a date range. Never exposes requester PII or attachments.
+      parameters:
+        - { name: startDate, in: query, required: false, description: "Start date inclusive (YYYY-MM-DD UTC start-of-day or ISO-8601 datetime with timezone).", schema: { type: string } }
+        - { name: endDate, in: query, required: false, description: "End date inclusive (YYYY-MM-DD UTC end-of-day or ISO-8601 datetime with timezone).", schema: { type: string } }
+        - name: status
+          in: query
+          required: false
+          description: Filter by one or more approved request statuses (single, comma-separated, or repeated).
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/RequestStatus"
+        - name: priority
+          in: query
+          required: false
+          description: Filter by one or more approved application priorities (LOW, MEDIUM, HIGH; single, comma-separated, or repeated).
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Priority"
+        - { name: categoryId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: campusId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: blockId, in: query, required: false, description: "Building/block UUID. Must belong to campusId when both are provided.", schema: { type: string, format: uuid } }
+        - { name: granularity, in: query, required: false, schema: { type: string, enum: [day, week], default: day } }
+      responses:
+        "200":
+          description: Aggregated maintenance report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [report]
+                    properties:
+                      report:
+                        $ref: "#/components/schemas/AdminReport"
+        "400": { description: VALIDATION_ERROR, INVALID_CATEGORY, or INVALID_LOCATION_HIERARCHY }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden or ACCOUNT_SUSPENDED }
 
   /admin/audit-logs:
     get:

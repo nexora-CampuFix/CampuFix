@@ -152,6 +152,7 @@ flowchart LR
 | `invitations` | Admin-only creation, validation, and acceptance of Technician & Admin invitations |
 | `reference-data` | Hierarchical Campus / Block / Floor / Room & Category management and location validation |
 | `maintenance-requests` | Ticket creation, idempotency, workflow state transitions, technician assignment, history, and private photo attachments |
+| `admin` | Admin operational dashboard overview, read-only aggregated maintenance reports, and guarded CLI bootstrap |
 | `audit` | Immutable administrative audit trail with secret redaction |
 | `email` | SMTP delivery for account lifecycle and invitation emails |
 
@@ -223,6 +224,7 @@ All primary routes are versioned under `/api/v1` (with `/api/health` and `/api/a
 | **Invitations** | `/api/v1/admin/invitations` | Admin-only Technician & Admin invitation lifecycle |
 | **Reference Data** | `/api/v1/{campuses,blocks,floors,rooms,categories,locations}` | Campus location hierarchy lookup, validation, and admin management (`/api/v1/admin/*`) |
 | **Maintenance Requests** | `/api/v1/requests` | Ticket creation (`Idempotency-Key`), role-scoped listing & details, pre-approval owner cancellation (`POST /:requestId/cancel`), atomic admin/technician workflow transitions, history, and private sanitized attachments (upload, download, replace, delete) |
+| **Admin Dashboard & Reports** | `/api/v1/admin/dashboard`, `/api/v1/admin/reports` | Admin operational status overview (`GET /overview`) and filtered, read-only aggregated maintenance reports (`GET /`) |
 | **Audit Logs** | `/api/v1/admin/audit-logs` | Admin inspection of immutable system audit events |
 
 </details>
