@@ -20,6 +20,7 @@ import { AdminDashboardPage } from "./features/dashboard/AdminDashboardPage";
 import { AdminRequestQueuePage } from "./features/requests/components/AdminRequestQueuePage";
 import { TechnicianDashboardPage } from "./features/dashboard/TechnicianDashboardPage";
 import { AdminUsersPage } from "./features/users/AdminUsersPage";
+import { AdminReportsPage } from "./features/reports/AdminReportsPage";
 import { HomePage } from "./features/home/HomePage";
 import ProfilePage from "./features/profile/ProfilePage";
 import { approvedRoles } from "./features/profile/types";
@@ -168,6 +169,7 @@ function AppRoutes() {
               <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
               <Route path="/admin/requests" element={<AdminRequestQueuePage />} />
               <Route path="/admin/users" element={<AdminUsersPage />} />
+              <Route path="/admin/reports" element={<AdminReportsPage />} />
               <Route path="/admin/requests/:requestId" element={<RequestDetailPage />} />
             </Route>
             <Route element={<ProtectedRoute allowedRoles={["TECHNICIAN"]} />}>
