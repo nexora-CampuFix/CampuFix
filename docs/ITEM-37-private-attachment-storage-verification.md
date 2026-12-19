@@ -25,7 +25,7 @@
    - Verified zero Supabase Storage `getPublicUrl` or public bucket configurations in `backend/src/`.
    - Verified `toAttachmentDto` always emits authenticated API paths (`/api/v1/requests/:requestId/attachments/:attachmentId`), never public URLs.
 2. **Read-Only Supabase Storage Audit Query:**
-   - Added Section 9 to [`backend/scripts/audit-db-security.sql`](../../backend/scripts/audit-db-security.sql):
+   - Added Section 9 to [`backend/scripts/audit-db-security.sql`](../backend/scripts/audit-db-security.sql):
      ```sql
      SELECT id, name, public, file_size_limit, allowed_mime_types, created_at
      FROM storage.buckets
@@ -34,7 +34,7 @@
    - **Operational check:** Run the read-only query above in the Supabase SQL Editor (or check **Storage -> Buckets** in the Supabase Dashboard) and confirm **0 buckets have `public = true`**.
 
 ## 4. Isolated Storage, Decoding, Lifecycle Lock & Ownership Test Evidence
-Updated [`backend/tests/request-attachments.isolated.test.ts`](../../backend/tests/request-attachments.isolated.test.ts) using mocked Prisma (`$transaction` + `$queryRaw` row lock) and an isolated in-memory `AttachmentStorage` (zero live DB or network calls).
+Updated [`backend/tests/request-attachments.isolated.test.ts`](../backend/tests/request-attachments.isolated.test.ts) using mocked Prisma (`$transaction` + `$queryRaw` row lock) and an isolated in-memory `AttachmentStorage` (zero live DB or network calls).
 
 ### Covered Cases (19 isolated tests)
 - **Content Decoding, Re-encoding, Metadata Stripping, Size & Count (6 tests):** real `sharp`-decoded JPEG/PNG/WEBP upload & EXIF stripping verification; corrupted/truncated PNG with valid magic bytes rejected; unsupported MIME (`image/svg+xml`, `application/pdf`, `image/gif`) rejected; spoofed/empty payloads rejected; `> 5 MB` rejected; batch `> 5` and cumulative `> 5` rejected while cumulative `== 5` succeeds.

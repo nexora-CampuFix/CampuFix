@@ -196,7 +196,7 @@ CampuFix/
 │   ├── DATABASE_OVERVIEW.md     # Core entities, relationships, and privacy rules
 │   ├── INTEGRATION_GUIDE.md     # Frontend-to-backend integration guide
 │   └── openapi.yaml             # OpenAPI 3 specification
-└── docs/sprint-1-readiness/     # Architecture boundaries, security audits & operational runbooks
+└── docs/                        # Architecture boundaries, workflow guides, security audits & runbooks
 ```
 
 </details>
@@ -210,4 +210,4 @@ CampuFix/
 | [**API Contract**](shared/API_CONTRACT.md) · [**OpenAPI Spec**](shared/openapi.yaml) | Complete REST endpoint specification, request/response schemas, and error codes |
 | [**Database Overview**](shared/DATABASE_OVERVIEW.md) | Core entities, relational constraints, and privacy boundaries |
 | [**Frontend–Backend Integration Guide**](shared/INTEGRATION_GUIDE.md) | Auth token flow, client architecture, and DTO expectations |
-| [**Sprint 1 Readiness & Runbooks**](docs/sprint-1-readiness/README.md) | Modular-monolith boundaries, DB privilege audits, backup/restore verification, identity reconciliation, and admin recovery |
+| [**Engineering Docs & Runbooks**](docs/README.md) | Architecture boundaries, Git/Copilot workflow guide, DB privilege audits, backup/restore verification, identity reconciliation, and admin recovery |

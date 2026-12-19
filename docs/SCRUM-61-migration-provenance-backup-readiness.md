@@ -35,8 +35,8 @@ ORDER BY started_at ASC;
 2. **Logical Backup & Isolated Local Restore Validation:**
    - Local PostgreSQL CLI tools (`pg_dump`, `pg_restore`, `psql`) were checked in the current Windows workspace and are not pre-installed on `PATH`.
    - Executable verification scripts are provided for both POSIX and Windows environments:
-     - [`backend/scripts/verify-isolated-restore.sh`](../../backend/scripts/verify-isolated-restore.sh)
-     - [`backend/scripts/verify-isolated-restore.ps1`](../../backend/scripts/verify-isolated-restore.ps1)
+     - [`backend/scripts/verify-isolated-restore.sh`](../backend/scripts/verify-isolated-restore.sh)
+     - [`backend/scripts/verify-isolated-restore.ps1`](../backend/scripts/verify-isolated-restore.ps1)
 
 ### Exact Commands (Isolated Local Postgres Only)
 ```bash

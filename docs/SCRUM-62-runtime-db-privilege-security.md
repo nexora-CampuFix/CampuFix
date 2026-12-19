@@ -23,7 +23,7 @@ Audit how CampuFix initializes PostgreSQL and Supabase clients, document privile
 | Backend Admin Auth Operations | `SUPABASE_SERVICE_ROLE_KEY` | Server-side only; never exposed to frontend or logged (`errorHandler.ts` redacts `service_role` keys and JWTs). |
 
 ## 4. Read-Only SQL Audit Script
-Execute [`backend/scripts/audit-db-security.sql`](../../backend/scripts/audit-db-security.sql) in a read-only session (`psql "$DIRECT_URL" -f backend/scripts/audit-db-security.sql`) to inspect:
+Execute [`backend/scripts/audit-db-security.sql`](../backend/scripts/audit-db-security.sql) in a read-only session (`psql "$DIRECT_URL" -f backend/scripts/audit-db-security.sql`) to inspect:
 1. `current_user`, `session_user`, `current_database()`, `version()`
 2. Non-system role attributes (`rolsuper`, `rolbypassrls`, `rolcreaterole`, `rolcreatedb`) from `pg_roles`
 3. RLS enablement (`relrowsecurity`, `relforcerowsecurity`) across all `public` tables

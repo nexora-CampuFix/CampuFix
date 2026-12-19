@@ -49,7 +49,7 @@ All routes require `authenticate` (Bearer JWT) and `requestsRateLimiter`:
   - `AdminMaintenanceRequestDto`: includes `requester` (`ReporterIdentityDto`) and full `actor` metadata.
 
 ## 4. Isolated Contract Verification & Real Test Output
-Created [`backend/tests/request-contract.isolated.test.ts`](../../backend/tests/request-contract.isolated.test.ts) using isolated/mocked fixtures (zero database connection).
+Created [`backend/tests/request-contract.isolated.test.ts`](../backend/tests/request-contract.isolated.test.ts) using isolated/mocked fixtures (zero database connection).
 
 **Command executed:**
 ```bash

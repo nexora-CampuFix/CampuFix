@@ -36,7 +36,7 @@ Document the operational bootstrap and recovery runbook for the initial `ADMIN` 
    - If a network interruption prevented `deleteUser` from completing, verify in Supabase Auth whether `ADMIN_SEED_EMAIL` exists without a matching `user_profiles` row, remove only that orphaned Auth user after operator sign-off, and re-run `npm run seed:admin`.
 
 ## 4. Isolated Verification Suite & Real Test Output
-Created [`backend/tests/admin-bootstrap.isolated.test.ts`](../../backend/tests/admin-bootstrap.isolated.test.ts) using fully isolated in-memory mocks (`vi.mock`) for Prisma, Supabase Admin Auth, and `recordAuditLog` (zero live DB or Auth calls).
+Created [`backend/tests/admin-bootstrap.isolated.test.ts`](../backend/tests/admin-bootstrap.isolated.test.ts) using fully isolated in-memory mocks (`vi.mock`) for Prisma, Supabase Admin Auth, and `recordAuditLog` (zero live DB or Auth calls).
 
 **Command executed:**
 ```bash
