@@ -86,6 +86,7 @@ export function AdminDashboardPage() {
           <p className="admin-dashboard__subtitle">{t("dashboard.overviewSubtitle")}</p>
           <Link className="admin-dashboard__all-requests" to="/admin/requests">{t("adminQueue.viewAll")}</Link>
           <Link className="admin-dashboard__all-requests" to="/admin/users">{t("nav.adminUsers")}</Link>
+          <Link className="admin-dashboard__all-requests" to="/admin/reports">{t("nav.adminReports")}</Link>
         </div>
         <Button
           variant="secondary"
