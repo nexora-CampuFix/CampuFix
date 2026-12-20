@@ -157,6 +157,7 @@ export function TechnicianDashboardPage() {
         </div>
         <Button
           variant="secondary"
+          className="technician-dashboard__refresh-button"
           type="button"
           loading={isLoading}
           loadingLabel={t("technicianQueue.refreshing")}

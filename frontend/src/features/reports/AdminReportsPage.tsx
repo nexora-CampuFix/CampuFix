@@ -105,7 +105,7 @@ export function AdminReportsPage() {
     <section className="requests-panel admin-reports" aria-labelledby="admin-reports-title">
       <header className="requests-heading admin-reports__heading">
         <div><p className="requests-heading__eyebrow">{t("adminReports.eyebrow")}</p><h1 id="admin-reports-title">{t("adminReports.title")}</h1><p>{t("adminReports.subtitle")}</p></div>
-        <Button variant="secondary" type="button" loading={loading || referenceLoading} loadingLabel={t("adminReports.refreshing")} onClick={() => setRetryKey((key) => key + 1)}>{loading || referenceLoading ? t("adminReports.refreshing") : t("adminReports.refresh")}</Button>
+        <Button variant="secondary" className="admin-reports__refresh-button" type="button" loading={loading || referenceLoading} loadingLabel={t("adminReports.refreshing")} onClick={() => setRetryKey((key) => key + 1)}>{loading || referenceLoading ? t("adminReports.refreshing") : t("adminReports.refresh")}</Button>
       </header>
 
       <section className="admin-reports__filters" aria-label={t("adminReports.filters")}>

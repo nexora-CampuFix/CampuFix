@@ -183,7 +183,7 @@ export function AdminRequestQueuePage() {
     <section className="requests-panel admin-queue" aria-labelledby="admin-queue-title">
       <header className="requests-heading admin-queue__heading">
         <div><p className="requests-heading__eyebrow">{t("adminQueue.eyebrow")}</p><h1 id="admin-queue-title">{t("adminQueue.title")}</h1><p className="admin-queue__total" role="status">{t("adminQueue.total", { count: meta.total })}</p></div>
-        <Button variant="secondary" type="button" loading={requestLoading} loadingLabel={t("adminQueue.refreshing")} onClick={() => setRetryKey((value) => value + 1)}>{requestLoading ? t("adminQueue.refreshing") : t("adminQueue.refresh")}</Button>
+        <Button variant="secondary" className="admin-queue__refresh-button" type="button" loading={requestLoading} loadingLabel={t("adminQueue.refreshing")} onClick={() => setRetryKey((value) => value + 1)}>{requestLoading ? t("adminQueue.refreshing") : t("adminQueue.refresh")}</Button>
       </header>
 
       <div className="admin-queue__filters" aria-label={t("adminQueue.filters")}>
