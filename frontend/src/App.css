@@ -1432,6 +1432,69 @@
   flex: 1;
   margin: 0;
 }
+.app-shell[data-theme="dark"] .admin-dashboard__refresh-button {
+  background-color: var(--campufix-gold);
+  border-color: var(--campufix-gold);
+  color: var(--campufix-navy);
+}
+
+.app-shell[data-theme="dark"] .admin-queue__refresh-button,
+.app-shell[data-theme="dark"] .admin-users__refresh-button,
+.app-shell[data-theme="dark"] .admin-reports__refresh-button,
+.app-shell[data-theme="dark"] .technician-dashboard__refresh-button {
+  border-color: var(--campufix-gold);
+  color: var(--campufix-navy);
+  background-color: var(--campufix-gold);
+}
+
+.app-shell[data-theme="dark"] .admin-dashboard__refresh-button:hover:not(:disabled),
+.app-shell[data-theme="dark"] .admin-queue__refresh-button:hover:not(:disabled),
+.app-shell[data-theme="dark"] .admin-users__refresh-button:hover:not(:disabled),
+.app-shell[data-theme="dark"] .admin-reports__refresh-button:hover:not(:disabled),
+.app-shell[data-theme="dark"] .technician-dashboard__refresh-button:hover:not(:disabled) {
+  border-color: #e6c65c;
+  background-color: #e6c65c;
+}
+
+.app-shell[data-theme="dark"] .admin-dashboard__refresh-button:focus-visible,
+.app-shell[data-theme="dark"] .admin-queue__refresh-button:focus-visible,
+.app-shell[data-theme="dark"] .admin-users__refresh-button:focus-visible,
+.app-shell[data-theme="dark"] .admin-reports__refresh-button:focus-visible,
+.app-shell[data-theme="dark"] .technician-dashboard__refresh-button:focus-visible,
+.app-shell[data-theme="dark"] .my-requests-pagination__button:focus-visible {
+  outline: 3px solid var(--campufix-gold);
+  outline-offset: 3px;
+}
+
+.app-shell[data-theme="dark"] .admin-dashboard__refresh-button:disabled,
+.app-shell[data-theme="dark"] .admin-queue__refresh-button:disabled,
+.app-shell[data-theme="dark"] .admin-users__refresh-button:disabled,
+.app-shell[data-theme="dark"] .admin-reports__refresh-button:disabled,
+.app-shell[data-theme="dark"] .technician-dashboard__refresh-button:disabled {
+  border-color: #81764c;
+  color: #263148;
+  background-color: #a59559;
+  opacity: 0.72;
+}
+
+.app-shell[data-theme="dark"] .my-requests-pagination__button {
+  border-color: var(--campufix-gold);
+  color: var(--campufix-gold);
+  background: transparent;
+}
+
+.app-shell[data-theme="dark"] .my-requests-pagination__button:hover:not(:disabled) {
+  color: var(--campufix-gold);
+  background: color-mix(in srgb, var(--campufix-gold) 14%, var(--surface));
+}
+
+.app-shell[data-theme="dark"] .my-requests-pagination__button:disabled {
+  border-color: #536078;
+  color: #8791a4;
+  background: #1d2940;
+  cursor: not-allowed;
+  opacity: 1;
+}
 
 .technician-dashboard__heading {
   align-items: start;

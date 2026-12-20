@@ -226,7 +226,7 @@ export function AdminUsersPage() {
           <p className="requests-total" role="status">{t("adminUsers.total", { count: meta.total })}</p>
         </div>
         <div className="admin-users__heading-actions">
-          <Button variant="secondary" type="button" loading={isLoading} loadingLabel={t("adminUsers.refreshing")} onClick={() => setRetryKey((current) => current + 1)}>
+          <Button variant="secondary" className="admin-users__refresh-button" type="button" loading={isLoading} loadingLabel={t("adminUsers.refreshing")} onClick={() => setRetryKey((current) => current + 1)}>
             {isLoading ? t("adminUsers.refreshing") : t("adminUsers.refresh")}
           </Button>
           <Button variant="primary" type="button" onClick={() => { setInviteError(""); setInviteUnauthorized(false); setInviteEmailError(""); setInviteDialogOpen(true); }}>

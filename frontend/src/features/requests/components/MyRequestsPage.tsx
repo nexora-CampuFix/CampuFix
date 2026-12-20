@@ -246,6 +246,7 @@ export function MyRequestsPage() {
           <nav className="requests-pagination" aria-label={t("requests.pagination")}>
             <Button
               variant="secondary"
+              className="my-requests-pagination__button"
               type="button"
               disabled={meta.page <= 1}
               onClick={handlePreviousPage}
@@ -257,6 +258,7 @@ export function MyRequestsPage() {
             </span>
             <Button
               variant="secondary"
+              className="my-requests-pagination__button"
               type="button"
               disabled={meta.page >= meta.totalPages}
               onClick={handleNextPage}
